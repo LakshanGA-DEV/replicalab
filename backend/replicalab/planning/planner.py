@@ -21,7 +21,7 @@ def origin_of(field: dict[str, Any] | None) -> str:
 
 
 def draft(
-    fields: dict[str, dict[str, Any]], analysis: dict[str, Any], filename: str
+    fields: dict[str, dict[str, Any]], analysis: dict[str, Any], separator: str = ","
 ) -> tuple[ExperimentConfig, dict[str, dict[str, Any]], list[str]]:
     """A configuration, the origin of every value, and what the paper left open."""
     origins: dict[str, dict[str, Any]] = {}
@@ -52,7 +52,7 @@ def draft(
 
     target = analysis.get("target") or ""
     data["target"] = target or "target"
-    data["separator"] = "\t" if ".tsv" in filename.lower() else ","
+    data["separator"] = separator
     origins["target"] = {"origin": "USER", "value": data["target"], "paper_value":
                          (fields.get("target") or {}).get("value"),
                          "note": "Set on the dataset."}  # fmt: skip

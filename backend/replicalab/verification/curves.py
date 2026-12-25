@@ -36,7 +36,13 @@ def threshold_curves(truth: Any, score: Any) -> dict[str, list[list[float]]]:
 def diagnose(
     raw: bytes, task: str, classes: list[str] | None, positive: str | None
 ) -> dict[str, Any]:
-    frame = pd.read_csv(io.BytesIO(raw), dtype={"y_true": str, "y_pred": str})
+    frame = pd.read_csv(
+        io.BytesIO(raw),
+        dtype={"y_true": str, "y_pred": str},
+        keep_default_na=False,
+        na_values=["", "nan", "NaN"],
+    )  # A class can be called "None" or "NA".
+
     out: dict[str, Any] = {"task": task, "n": len(frame), "positive": positive}
     if task == "regression":
         sample = frame.sample(min(len(frame), 600), random_state=0)

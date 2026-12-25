@@ -154,6 +154,18 @@ def _evaluate(a: argparse.Namespace) -> None:
     from replicalab.evaluation import benchmark
 
     migrate()
+    if a.split == "papers":
+        from replicalab.core.errors import AppError
+        from replicalab.evaluation import real_papers
+
+        folder = Path(a.folder) if a.folder else None
+        if folder:
+            folder.mkdir(parents=True, exist_ok=True)
+        try:
+            print(json.dumps(real_papers.run_all(folder, save=not a.dry_run), indent=2))
+        except AppError as exc:
+            sys.exit(f"The published papers could not be read: {exc.message}")
+        return
     print(json.dumps(benchmark.run_all(a.split, save=not a.dry_run), indent=2))
 
 
@@ -205,7 +217,13 @@ def main(argv: list[str] | None = None) -> None:
     d.add_argument("--password", default="")
     d.set_defaults(run=_demo)
     e = sub.add_parser("evaluate", help="Measure extraction and decision quality")
-    e.add_argument("--split", choices=["development", "held-out"], default="development")
+    e.add_argument(
+        "--split",
+        choices=["development", "held-out", "papers"],
+        default="development",
+        help="papers: 20 publications, downloaded from their publisher",
+    )
+    e.add_argument("--folder", default="", help="Keep the downloaded papers here")
     e.add_argument("--dry-run", action="store_true", help="Do not store the results")
     e.set_defaults(run=_evaluate)
     b = sub.add_parser("backup", help="Back up the database and all files")

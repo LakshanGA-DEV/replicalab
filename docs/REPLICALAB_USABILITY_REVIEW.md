@@ -34,7 +34,7 @@ ReplicaLab for the first time.
 
 - Eleven tabs in a project are many. On a phone they scroll.
 - Statistical words such as "equivalence" are explained only briefly.
-- Entering published values by hand is likely for real papers and takes time.
+- About half of the published values of a new paper are found. The others have to be typed in, which takes time.
 
 ## Accessibility
 

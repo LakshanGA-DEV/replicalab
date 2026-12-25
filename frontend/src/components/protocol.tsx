@@ -6,7 +6,7 @@ import { api, message, type S } from "@/lib/api";
 import type { Protocol } from "@/lib/config";
 import { compact, metric, percent, words } from "@/lib/format";
 import { useApi, useMetrics, useSend } from "@/lib/hooks";
-import { Button, Checkbox, Dialog, Digest, Empty, Facts, Field, Input, Load, Notice, Num, Select, Table, Textarea } from "./ui";
+import { Button, Checkbox, Dialog, Digest, Empty, Facts, Field, Input, LinkButton, Load, Notice, Num, Select, Table, Textarea } from "./ui";
 
 const conditions: [string, string][] = [["dataset_identity", "Same dataset"], ["split_match", "Same data split"], ["preprocessing_match", "Same preprocessing"], ["model_match", "Same model"], ["hyperparameters_match", "Same hyperparameters"], ["seed_policy", "Compatible seeds"]];
 type Suggestion = { metrics: Protocol["metrics"]; skipped: { metric: string; reason: string }[]; results_seen: boolean };
@@ -46,7 +46,7 @@ function Editor({ project, start, parent, runs, done, close }: { project: string
               <Field label="Passes when">{(p) => <Select {...p} value={t.mode} onChange={(e) => patch(i, { mode: e.target.value as "two_sided" })}><option value="two_sided">Close to the published value</option><option value="non_inferior">Not worse than published</option></Select>}</Field>
               <span className="pb-2.5"><Checkbox label="Required" checked={t.required} onChange={(e) => patch(i, { required: e.target.checked })} /></span>
             </li>))}</ul>
-        ) : <Notice tone="bad" title="No published target">Mark at least one published result as a target in the methodology.</Notice>}
+        ) : <Notice tone="bad" title="No published target" action={<LinkButton small href={`/app/projects/${project}/methodology`}>Choose targets</LinkButton>}>Tick the published results to reproduce in the methodology, then come back.</Notice>}
         {start.skipped.length ? <Notice>Left out: {start.skipped.map((s) => `${s.metric} (${s.reason})`).join(", ")}</Notice> : null}
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Completed runs needed" hint={runs ? `This experiment has ${runs}.` : undefined}>{(p) => <Input {...p} type="number" min={1} max={50} value={d.required_runs} onChange={(e) => setD({ ...d, required_runs: Number(e.target.value) })} />}</Field>

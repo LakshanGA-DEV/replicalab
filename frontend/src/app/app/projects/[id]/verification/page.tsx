@@ -23,6 +23,7 @@ function Statistics({ c }: { c: Comparison }) {
       <div>
         <Facts items={[
           ["Published", <span key="p" className="text-orange">{metric(c.published, c.is_fraction)}{c.published_spread !== null ? ` ± ${c.is_fraction ? (c.published_spread * 100).toFixed(2) : compact(c.published_spread)} (${c.published_spread_kind || "spread"})` : ""}</span>],
+          ...(c.published_model || c.published_dataset ? [["Reported for", [c.published_model, c.published_dataset].filter(Boolean).join(", ")] as [string, string]] : []),
           ["Reproduced mean", <span key="r" className="text-blue">{metric(s.mean, c.is_fraction)}</span>],
           ["Standard deviation", s.std === null ? "—" : c.is_fraction ? `${(s.std * 100).toFixed(2)} pp` : compact(s.std)],
           [`${percent(s.confidence, 0)} confidence interval`, s.ci ? `${metric(s.ci[0], c.is_fraction)} to ${metric(s.ci[1], c.is_fraction)}` : "Needs two runs"],

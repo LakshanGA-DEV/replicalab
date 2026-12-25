@@ -1,16 +1,16 @@
 "use client";
 
-import { Check, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Pencil, Plus } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { Comments, EvidenceQuote, Reviews, Split } from "@/components/project-parts";
-import { Button, Checkbox, cx, Dialog, Empty, Field, IconButton, Input, LinkButton, Load, Notice, Num, PageHeader, Panel, Select, Status, Table, Tag, Textarea } from "@/components/ui";
+import { EditResults, PublishedResults } from "@/components/published-results";
+import { Button, Checkbox, cx, Dialog, Empty, Field, IconButton, Input, LinkButton, Load, Notice, PageHeader, Panel, Select, Status, Textarea } from "@/components/ui";
 import { api, ApiError, type S } from "@/lib/api";
-import { compact, metric, value, when, words } from "@/lib/format";
-import { useApi, useMetrics, useProject, useSend } from "@/lib/hooks";
+import { value, when } from "@/lib/format";
+import { useApi, useProject, useSend } from "@/lib/hooks";
 
 type F = S<"FieldOut">;
-type R = S<"ResultOut">;
 const groups = [["research", "Research question"], ["dataset", "Data"], ["experiment", "Experiment"], ["hyperparameters", "Hyperparameters"]] as const;
 const text = (v: unknown) => (v === null || v === undefined ? "" : Array.isArray(v) ? v.join(", ") : String(v));
 
@@ -61,38 +61,9 @@ function AddParameter({ close, save, busy, error }: { close: () => void; save: (
   );
 }
 
-type Draft = { id: string | null; metric: string; value: string; model: string; split: string; spread: string; spread_kind: string; is_primary: boolean };
-
-function EditResults({ project, results, close, save, busy, error }: { project: string; results: R[]; close: () => void; save: (r: S<"ResultIn">[]) => void; busy: boolean; error: unknown }) {
-  const catalogue = useMetrics(project);
-  const [rows, setRows] = useState<Draft[]>(results.map((r) => ({ id: r.id, metric: r.metric, value: String(r.value), model: r.model, split: r.split, spread: r.spread === null ? "" : String(r.spread), spread_kind: r.spread_kind, is_primary: r.is_primary })));
-  const set = (i: number, patch: Partial<Draft>) => setRows(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
-  const scale = (raw: string, metricKey: string) => {
-    const share = raw.trim().endsWith("%");
-    const n = Number(raw.replace("%", ""));
-    return share && catalogue.isFraction(metricKey) ? Number((n / 100).toPrecision(12)) : n;
-  };
-  return (
-    <Dialog wide open onClose={close} title="Published results" footer={<><Button tone="ghost" onClick={close}>Cancel</Button><Button tone="primary" busy={busy} onClick={() => save(rows.map((r) => ({ id: r.id, metric: r.metric, value: scale(r.value, r.metric), spread: r.spread ? scale(r.spread, r.metric) : null, spread_kind: r.spread_kind, model: r.model, split: r.split, is_primary: r.is_primary })))}>Save as a new version</Button></>}>
-      <p className="mb-4 text-mist">Mark the rows you want to reproduce as targets. Type shares as 0.897 or 89.7%.</p>
-      <ul className="space-y-4">{rows.map((r, i) => (
-        <li key={r.id ?? `new${i}`} className="grid grid-cols-2 items-end gap-3 border-b border-line pb-4 sm:grid-cols-[1.4fr_1fr_1fr_1fr_auto]">
-          <Field label="Metric">{(p) => <Select {...p} value={r.metric} onChange={(e) => set(i, { metric: e.target.value })}>{catalogue.list.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}</Select>}</Field>
-          <Field label="Value">{(p) => <Input {...p} required inputMode="decimal" value={r.value} onChange={(e) => set(i, { value: e.target.value })} />}</Field>
-          <Field label="Spread (±)">{(p) => <Input {...p} inputMode="decimal" value={r.spread} onChange={(e) => set(i, { spread: e.target.value })} />}</Field>
-          <Field label="Model">{(p) => <Input {...p} value={r.model} onChange={(e) => set(i, { model: e.target.value })} />}</Field>
-          <span className="flex items-center gap-2 pb-1"><Checkbox label="Target" checked={r.is_primary} onChange={(e) => set(i, { is_primary: e.target.checked })} /><IconButton label="Remove this result" icon={Trash2} onClick={() => setRows(rows.filter((_, k) => k !== i))} /></span>
-        </li>))}</ul>
-      <Button small className="mt-4" icon={Plus} onClick={() => setRows([...rows, { id: null, metric: "accuracy", value: "", model: "", split: "test", spread: "", spread_kind: "", is_primary: true }])}>Add a result</Button>
-      {error ? <div className="mt-4"><Notice tone="bad">{error instanceof Error ? error.message : null}</Notice></div> : null}
-    </Dialog>
-  );
-}
-
 export default function MethodologyPage() {
   const { id } = useParams<{ id: string }>();
   const { can } = useProject(id);
-  const metrics = useMetrics(id);
   const [version, setVersion] = useState("latest");
   const [editing, setEditing] = useState<F | "results" | "parameter" | null>(null);
   const [onlyOpen, setOnlyOpen] = useState(false);
@@ -124,20 +95,9 @@ export default function MethodologyPage() {
             {!m.is_latest ? <Notice tone="idle" title="This is an earlier version" action={<Button small onClick={() => setVersion("latest")}>Show the latest</Button>}>Earlier versions cannot be changed.</Notice> : null}
             {problems.length ? <Notice tone="bad" title="Solve this before planning an experiment">{problems.map((p) => p.detail).join(" ")}</Notice> : null}
             {unclear.length ? <Notice tone="ask" title={`${unclear.length} ${unclear.length === 1 ? "value needs" : "values need"} your decision`}>The paper gives more than one possible value for {unclear.map((f) => f.label.toLowerCase()).join(", ")}.</Notice> : null}
-            <Panel title="Published results" note="The numbers the experiment is compared with." flush action={editable ? <Button small icon={Pencil} onClick={() => { revise.reset(); setEditing("results"); }}>Edit</Button> : null}>
-              {m.results.length ? (
-                <Table label="Published results" head={["Metric", { text: "Value", right: true }, "Model", "Split", "Source", ""]}>
-                  {m.results.map((r) => (
-                    <tr key={r.id}>
-                      <td className="font-medium">{metrics.name(r.metric)}{r.ambiguity ? <span className="block text-xs font-normal text-warn">{r.ambiguity}</span> : null}</td>
-                      <Num className="text-orange">{metric(r.value, metrics.isFraction(r.metric))}{r.spread !== null ? <span className="text-slate"> ± {metrics.isFraction(r.metric) ? (r.spread * 100).toFixed(2) : compact(r.spread)}</span> : null}</Num>
-                      <td>{r.model || "—"}</td><td>{r.split || "—"}</td>
-                      <td className="whitespace-nowrap text-mist">{r.evidence ? <span title={r.evidence.quote}>{r.evidence.page ? `Page ${r.evidence.page}, ` : ""}{r.evidence.location.split(".")[0]}</span> : words(r.state)}</td>
-                      <td className="text-right">{r.is_primary ? <Tag tone="magenta">Target</Tag> : null}</td>
-                    </tr>))}
-                </Table>
-              ) : <Empty title="No published results found" action={editable ? <Button onClick={() => { revise.reset(); setEditing("results"); }}>Enter them by hand</Button> : null}>Without a published number there is nothing to compare with. Enter the values you want to reproduce.</Empty>}
-            </Panel>
+            <PublishedResults key={m.id} project={id} results={m.results} editable={editable} busy={revise.isPending} edit={() => { revise.reset(); setEditing("results"); }}
+              save={(targets) => revise.mutate({ base_id: m.id, changes: [], results: null, targets, note: "Chose the results to reproduce." })} />
+            {revise.error && !editing ? <Notice tone="bad">{revise.error instanceof Error ? revise.error.message : null}</Notice> : null}
             <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Details</h2><Checkbox label={`Only what is missing or unclear (${missing.length + unclear.length})`} checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /></div>
             {groups.map(([key, title]) => {
               const rows = m.fields.filter((f) => f.group === key && (!onlyOpen || unclear.includes(f) || missing.includes(f)));
@@ -159,9 +119,9 @@ export default function MethodologyPage() {
               ) : null;
             })}
           </Split>
-          {editing === "results" ? <EditResults project={id} results={m.results} close={() => setEditing(null)} busy={revise.isPending} error={revise.error} save={(results) => revise.mutate({ base_id: m.id, changes: [], results, note: "Changed the published results." })} />
-            : editing === "parameter" ? <AddParameter close={() => setEditing(null)} busy={revise.isPending} error={revise.error} save={(c) => revise.mutate({ base_id: m.id, changes: [c], results: null, note: `Added ${c.key.slice(3)}.` })} />
-            : editing ? <EditField field={editing} close={() => setEditing(null)} busy={revise.isPending} error={revise.error} save={(c) => revise.mutate({ base_id: m.id, changes: [c], results: null, note: `Changed: ${editing.label.toLowerCase()}.` })} /> : null}
+          {editing === "results" ? <EditResults project={id} results={m.results} close={() => setEditing(null)} busy={revise.isPending} error={revise.error} save={(results) => revise.mutate({ base_id: m.id, changes: [], results, targets: null, note: "Changed the published results." })} />
+            : editing === "parameter" ? <AddParameter close={() => setEditing(null)} busy={revise.isPending} error={revise.error} save={(c) => revise.mutate({ base_id: m.id, changes: [c], results: null, targets: null, note: `Added ${c.key.slice(3)}.` })} />
+            : editing ? <EditField field={editing} close={() => setEditing(null)} busy={revise.isPending} error={revise.error} save={(c) => revise.mutate({ base_id: m.id, changes: [c], results: null, targets: null, note: `Changed: ${editing.label.toLowerCase()}.` })} /> : null}
         </>
       );
     }}</Load>

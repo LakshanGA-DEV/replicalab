@@ -1,6 +1,6 @@
 # Sandbox image. It holds an interpreter, pinned libraries and one script, nothing else.
-#   docker build -t replicalab/runner-sklearn:1.0.0 backend/runner
-#   docker build -t replicalab/runner-torch:1.0.0 --build-arg REQUIREMENTS=requirements-torch.txt \
+#   docker build -t replicalab/runner-sklearn:1.1.0 backend/runner
+#   docker build -t replicalab/runner-torch:1.1.0 --build-arg REQUIREMENTS=requirements-torch.txt \
 #     --build-arg EXTRA_INDEX=https://download.pytorch.org/whl/cpu backend/runner
 ARG BASE_IMAGE=python:3.12-slim-bookworm
 FROM ${BASE_IMAGE}

@@ -1,0 +1,268 @@
+# Published papers with known answers, written down from the text of each paper before the extractor
+# saw it. Only facts are stored here. The papers are downloaded from the publisher's own repository
+# (Proceedings of Machine Learning Research).
+#
+# table     one results table of the paper with every value of a supported metric in it
+# labels    a few of its values with the words that say which method and dataset they belong to
+# settings  all values that the paper itself uses for a setting; left out for the second set
+#
+# The answers were written down once, without a second, independent annotation. One answer was
+# corrected later: v157-zhang21d defines its score as "weighted macro F1", averaged by class share.
+#
+# Both sets were drawn at random (seeds 20261225 and 20261226) from papers with a results table.
+# Only the first run on a set is a fair estimate for papers that nobody has looked at. Its errors
+# were then used to improve the rules, so later scores on the same papers are better than that.
+version: pmlr-2
+first_runs:
+  held-out: {papers: 12, values: 260, right: 153, extracted: 227, previous_release: {right: 36, extracted: 36}}
+  fresh: {papers: 8, values: 357, right: 151, extracted: 161}
+papers:
+  - id: v174-el-hay22a
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v174/gh-pages/el-hay22a/el-hay22a.pdf
+    sha256: f38d28fe4caef3ed7e80708a6a4a03d70f676404b07429016ab3f6dbad156b42
+    table: "1"
+    results:
+      roc_auc: [0.841, 0.85, 0.847, 0.726, 0.735, 0.733]
+    labels:
+      - ["roc_auc", 0.841, "0.0 (Weak)", "Internal"]
+      - ["roc_auc", 0.733, "1.0 (Strong)", "External"]
+    settings: {train_fraction: [0.75], test_fraction: [0.25], run_count: [200]}
+  - id: v174-lee22a
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v174/gh-pages/lee22a/lee22a.pdf
+    sha256: fda741017c4243ad088a67388d09858029548e90e5cb4c995e95d029c023bbb4
+    table: "2"
+    results:
+      roc_auc: [0.89, 0.87, 0.92, 0.91, 0.89, 0.8, 0.8, 0.81, 0.85, 0.83, 0.82, 0.59, 0.8, 0.6,
+        0.82]
+      pr_auc: [0.88, 0.86, 0.91, 0.9, 0.87, 0.79, 0.78, 0.78, 0.83, 0.81, 0.79, 0.57, 0.78, 0.6,
+        0.81]
+    labels:
+      - ["roc_auc", 0.92, "ResNet-short + LSTM"]
+      - ["pr_auc", 0.81, "Guided Feature Transformer"]
+    settings: {run_count: [5]}
+  - id: v174-weatherhead22a
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v174/gh-pages/weatherhead22a/weatherhead22a.pdf
+    sha256: 5b4db88100470dd49fdca6f29a521593f9c58716cd9766480ec46ae30caf1aa7
+    table: "1"
+    results:
+      roc_auc: [0.8, 0.77, 0.62, 0.64, 0.6, 0.97]
+      pr_auc: [0.48, 0.32, 0.15, 0.19, 0.16, 0.66]
+      f1: [0.59, 0.41, 0.46, 0.44, 0.54, 0.71]
+    labels:
+      - ["pr_auc", 0.48, "TRACE"]
+      - ["f1", 0.41, "TNC"]
+    settings: {optimizer: [Adam], learning_rate: [5e-05, 0.0007], epochs: [150]}
+  - id: v157-liu21c
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v157/gh-pages/liu21c/liu21c.pdf
+    sha256: f4032b8fb02c5d1dfd01483c8717e56e3a9eacbc9ddb22ea7c0db3f184d9afd5
+    table: "2"
+    results:
+      roc_auc: [0.7364, 0.7459, 0.7237, 0.7644, 0.75, 0.7007, 0.7174, 0.6681, 0.7231, 0.7104, 0.6798, 0.6523, 0.7248, 0.6814,
+        0.7868, 0.7857, 0.7931, 0.8186]
+      accuracy: [0.736, 0.7268, 0.7059, 0.722, 0.7187, 0.7443, 0.7474, 0.7501, 0.7541, 0.6883, 0.6706, 0.6597, 0.6966, 0.6699,
+        0.7809, 0.8038, 0.7967, 0.8091]
+    labels:
+      - ["roc_auc", 0.7007, "DKT", "ASSIST2015"]
+      - ["accuracy", 0.8091, "MMAKT-N", "STATICS2011"]
+      - ["accuracy", 0.6966, "MMAKT", "ASSIST2017"]
+    settings: {optimizer: [Adam], learning_rate: [0.01, 0.001], batch_size: [30], epochs: [50], train_fraction: [0.6], validation_fraction: [0.2], test_fraction: [0.2]}
+  - id: v157-zhang21d
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v157/gh-pages/zhang21d/zhang21d.pdf
+    sha256: a817b659a4c29d157ff372b61222c66f7c8c9062eaf40d84a8cf4a36761e8f28
+    table: "2"
+    results:
+      f1_weighted: [0.9852, 0.9851, 0.9822, 0.9493, 0.9486, 0.9895]
+    labels:
+      - ["f1_weighted", 0.9851, "B-FARL"]
+      - ["f1_weighted", 0.9895, "GPL"]
+    settings: {train_fraction: [0.9], test_fraction: [0.1], run_count: [10]}
+  - id: v157-yao21a
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v157/gh-pages/yao21a/yao21a.pdf
+    sha256: c6377628364670261ab7fa98b7c7618ee6058d25a2636660960c9f6ba878cebf
+    table: "1"
+    results:
+      accuracy: [0.795, 0.662, 0.783, 0.804, 0.687, 0.781, 0.821, 0.703, 0.792, 0.818, 0.707, 0.793]
+    labels:
+      - ["accuracy", 0.795, "LanczosNet", "Cora"]
+      - ["accuracy", 0.792, "EigLearnGCN (w/ dropout)", "PubMed"]
+    settings: {optimizer: [Adam], learning_rate: [0.01, 0.002], epochs: [200, 50], run_count: [20, 10], framework: [PyTorch]}
+  - id: v157-tanskanen21a
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v157/gh-pages/tanskanen21a/tanskanen21a.pdf
+    sha256: dd30671356501a2e1afad216671630552d825fb3bfade2f1db7d23a64cd1b3c2
+    table: "1"
+    results:
+      accuracy: [0.56, 0.46, 0.66, 0.26, 0.69, 0.62, 0.84, 0.42, 0.73, 0.76, 0.9, 0.42, 0.68, 0.4,
+        0.86, 0.3, 0.65, 0.41, 0.83, 0.3, 0.62, 0.26, 0.79, 0.22]
+    labels:
+      - ["accuracy", 0.84, "RNN", "loss averse"]
+      - ["accuracy", 0.62, "CPT(-", "CPT"]
+    settings: {optimizer: [Adam], run_count: [10], framework: [PyTorch]}
+  - id: v97-bhagoji19a
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v97/gh-pages/bhagoji19a/bhagoji19a.pdf
+    sha256: 856216a33e8f7a3850bb7ba79aa72b1f1d4bc19ccb9609e4f74bcb9da741b001
+    table: "1"
+    results: {}
+    settings: {}
+  - id: v97-karimireddy19a
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v97/gh-pages/karimireddy19a/karimireddy19a.pdf
+    sha256: ac5f6da6624810fe993acd8a64511756a285fc91200a45ed284408325626f70c
+    table: "1"
+    results:
+      accuracy: [0.7535, 0.7622, 0.7491]
+    labels:
+      - ["accuracy", 0.7622, "32", "SGD"]
+    settings: {batch_size: [128, 32, 8], epochs: [200], run_count: [3], framework: [PyTorch]}
+  - id: v97-chen19i
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v97/gh-pages/chen19i/chen19i.pdf
+    sha256: 6cb279669df6e5350cb885513902b4e63302d4ec6ac1ba0adaf0bcb754ef38d2
+    table: "1"
+    results:
+      accuracy: [0.684, 0.967, 0.993, 0.689, 0.625, 0.607, 0.761, 0.805, 0.971, 0.996, 0.786, 0.636, 0.628, 0.804,
+        0.82, 0.969, 0.991, 0.797, 0.682, 0.674, 0.822, 0.854, 0.974, 0.998, 0.847, 0.686, 0.7, 0.843,
+        0.895, 0.979, 0.998, 0.877, 0.728, 0.714, 0.865, 0.931, 0.982, 1.0, 0.898, 0.701, 0.68, 0.866,
+        0.941, 0.986, 1.0, 0.929, 0.71, 0.693, 0.877, 0.93, 0.98, 1.0, 0.9, 0.719, 0.73, 0.877,
+        0.933, 0.982, 1.0, 0.93, 0.736, 0.726, 0.885]
+    labels:
+      - ["accuracy", 0.684, "ResNet-50", "A → W"]
+      - ["accuracy", 0.933, "BSP+CDAN", "A → W"]
+    settings: {optimizer: [SGD], framework: [PyTorch]}
+  - id: v206-qin23b
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v206/gh-pages/qin23b/qin23b.pdf
+    sha256: 13fb4d13b922234cb26567f85caa0c8b241360c709d9f298608aa5539867e84e
+    table: "3"
+    results:
+      roc_auc: [0.893, 0.884, 0.743, 0.697, 0.775, 0.861, 0.867, 0.891, 0.697, 0.677, 0.539, 0.577, 0.592, 0.66,
+        0.697, 0.681]
+      pr_auc: [0.728, 0.711, 0.522, 0.465, 0.55, 0.665, 0.679, 0.716, 0.593, 0.579, 0.515, 0.532, 0.539, 0.573,
+        0.595, 0.585]
+    labels:
+      - ["roc_auc", 0.743, "KM-DTW"]
+      - ["roc_auc", 0.891, "T-Phenotype", "ADNI"]
+    settings: {optimizer: [AdamW, Adam], learning_rate: [0.1], epochs: [50, 200], cross_validation: [3], run_count: [5, 3], train_fraction: [0.64], validation_fraction: [0.16], test_fraction: [0.2], framework: [PyTorch, TensorFlow]}
+  - id: v206-deka23a
+    split: held-out
+    url: https://raw.githubusercontent.com/mlresearch/v206/gh-pages/deka23a/deka23a.pdf
+    sha256: c92703ecccd6cccb144dfc7b87d17917700955a32898a1c51c04c2bc17ac36dd
+    table: "1"
+    results:
+      accuracy: [0.572, 0.625, 0.58, 0.728, 0.713, 0.703, 0.729, 0.722, 0.539, 0.724, 0.707, 0.694, 0.664, 0.659,
+        0.593, 0.706, 0.675, 0.678, 0.644, 0.619, 0.601, 0.68, 0.671, 0.673, 0.71, 0.673, 0.693, 0.735,
+        0.73, 0.725]
+    labels:
+      - ["accuracy", 0.625, "MSC2a3", "CFAIR"]
+      - ["accuracy", 0.722, "METAB3", "CFAIR"]
+    settings: {batch_size: [64], run_count: [10]}
+  - id: v139-jastrzebski21a
+    split: fresh
+    url: https://raw.githubusercontent.com/mlresearch/v139/gh-pages/jastrzebski21a/jastrzebski21a.pdf
+    sha256: 921190deeb2c5a4ee8f5979e0eb00489d67796bffc9a4378d37959c1e3dfd4d7
+    table: "1"
+    results:
+      accuracy: [0.5467, 0.5257, 0.5279, 0.5644, 0.5673, 0.5541, 0.6609, 0.5851, 0.6212, 0.6442,
+        0.6641, 0.6639, 0.4586, 0.3686, 0.4526, 0.4735, 0.4987, 0.4826, 0.5396, 0.4638, 0.5868,
+        0.5768, 0.5705, 0.5815, 0.7694, 0.7132, 0.7568, 0.7573, 0.7966, 0.7976]
+    labels:
+      - ["accuracy", 0.5673, "Wide ResNet / TinyImageNet (aug.)", "FP"]
+      - ["accuracy", 0.7132, "SimpleCNN / CIFAR-10 (w/o aug.)", "Baseline"]
+  - id: v139-chien21a
+    split: fresh
+    url: https://raw.githubusercontent.com/mlresearch/v139/gh-pages/chien21a/chien21a.pdf
+    sha256: 093657f5c4cee863b6ba0395dcd7cf46dc0bc89f386e85c9cd7999068d52ef4b
+    table: "1"
+    results: {}
+  - id: v151-panda22a
+    split: fresh
+    url: https://raw.githubusercontent.com/mlresearch/v151/gh-pages/panda22a/panda22a.pdf
+    sha256: 3c7fec1b5e5d54a5b9b31e3747d0acc10f6112e8002ef51581ad6c95e0e7811d
+    table: "2"
+    results:
+      accuracy: [0.446, 0.814, 1, 0.362, 0.818, 1, 1, 1, 1, 1, 0.046, 0.23, 0.022, 0.0286]
+    labels:
+      - ["accuracy", 0.818, "Bulyan", "CIFAR100"]
+      - ["accuracy", 0.046, "SparseFed (Ours)", "CIFAR10"]
+  - id: v151-agarwal22a
+    split: fresh
+    url: https://raw.githubusercontent.com/mlresearch/v151/gh-pages/agarwal22a/agarwal22a.pdf
+    sha256: 0170fbc7a12e1c182381e73df641579499ab9d9f71e2474784d49104e803a785
+    table: "1"
+    results: {}
+  - id: v182-ren22a
+    split: fresh
+    url: https://raw.githubusercontent.com/mlresearch/v182/gh-pages/ren22a/ren22a.pdf
+    sha256: a914d0f237e3405998a77d4a2d840d5889f1f93eebfcac457fb3a4c8e833cd75
+    table: "1"
+    results:
+      roc_auc: [0.895, 0.986, 0.897, 0.985, 0.91, 0.992, 0.93, 0.989, 0.921, 0.988, 0.92, 0.988,
+        0.948, 0.991, 0.93, 0.988, 0.943, 0.99, 0.944, 0.99, 0.912, 0.987, 0.947, 0.991, 0.946,
+        0.991, 0.937, 0.989, 0.94, 0.989]
+      f1_macro: [0.088, 0.086, 0.09, 0.09, 0.107, 0.097, 0.102, 0.079, 0.084, 0.084, 0.086,
+        0.092, 0.093, 0.114, 0.115]
+      f1_micro: [0.539, 0.529, 0.553, 0.551, 0.575, 0.574, 0.574, 0.554, 0.565, 0.558, 0.562,
+        0.567, 0.566, 0.576, 0.574]
+    labels:
+      - ["roc_auc", 0.948, "w/ HiCuA", "Macro"]
+      - ["f1_micro", 0.576, "w/ HiCuA+ASL"]
+  - id: v182-saab22a
+    split: fresh
+    url: https://raw.githubusercontent.com/mlresearch/v182/gh-pages/saab22a/saab22a.pdf
+    sha256: 420110c35049d972ee1975308509da7269523c3c25addf41e7aaed89393637be
+    table: "1"
+    results:
+      roc_auc: [0.909, 0.455, 0.359, 0.926, 0.559, 0.444, 0.92, 0.634, 0.514, 0.924, 0.72, 0.305,
+        0.933, 0.82, 0.727]
+    labels:
+      - ["roc_auc", 0.926, "Binary-JTT", "CXR", "Overall"]
+      - ["roc_auc", 0.727, "Segmentation-ERM", "ISIC", "Robust"]
+  - id: v189-qingning23a
+    split: fresh
+    url: https://raw.githubusercontent.com/mlresearch/v189/gh-pages/qingning23a/qingning23a.pdf
+    sha256: 57bec2feb4c2f521c8b4f4d26e7322fbf20a2690c32ca412d445b50b78701ee3
+    table: "2"
+    results:
+      precision: [0.4518, 0.9474, 0.6207, 0.3267, 0.5851, 0.1326, 0.9802, 0.9714, 0.8321, 0.3165,
+        0.4923, 0.1811, 0.7619, 1, 0.8462, 0.8824, 1, 0.8434, 0.8723, 1, 0.918, 0.1154, 0.6471,
+        0.0824, 0.2123, 0.2441, 0.0837, 0.1989, 0.4291, 0.1582, 0.1219, 0.2115, 0.0862, 0.2326,
+        0.3793, 0.1111, 0.2071, 0.3639, 0.1507, 0.2451, 0.5236, 0.1452]
+      recall: [0.3829, 0.4528, 0.1208, 0.487, 0.3459, 0.3087, 0.368, 0.6415, 0.7651, 0.3271,
+        0.6037, 0.3221, 0.5926, 0.625, 0.7333, 0.3903, 0.6703, 0.4698, 0.4572, 0.6855, 0.7517,
+        0.969, 0.4748, 0.9153, 0.2946, 0.3741, 0.9947, 0.8527, 0.8921, 0.2804, 1, 0.3956, 1,
+        0.7692, 0.7857, 0.7895, 0.9535, 0.9137, 0.291, 0.6822, 0.7194, 0.3757]
+      f1: [0.4145, 0.6128, 0.2022, 0.391, 0.4348, 0.1855, 0.5351, 0.7727, 0.7972, 0.3217, 0.5423,
+        0.2318, 0.6667, 0.7692, 0.7857, 0.5412, 0.8045, 0.6034, 0.6, 0.8134, 0.8266, 0.2063,
+        0.5477, 0.1512, 0.2468, 0.2955, 0.1544, 0.3226, 0.5794, 0.2023, 0.2173, 0.2756, 0.1587,
+        0.3571, 0.5116, 0.1948, 0.3402, 0.5205, 0.1986, 0.3607, 0.6061, 0.2094]
+    labels:
+      - ["f1", 0.8266, "MAD-TS", "ECG3"]
+      - ["precision", 0.2451, "MAD-TS", "ECG4"]
+      - ["recall", 0.9153, "LOF", "ECG6"]
+  - id: v189-anirudh23a
+    split: fresh
+    url: https://raw.githubusercontent.com/mlresearch/v189/gh-pages/anirudh23a/anirudh23a.pdf
+    sha256: a75b63e9424cf2d9045b02702f2716d396429d76277c4e9ccbab973a03cdc096
+    table: "2"
+    results:
+      roc_auc: [0.8983, 0.935, 0.9262, 0.9716, 0.9137, 0.9457, 0.9424, 0.9777, 0.9565, 0.9704,
+        0.9835, 0.9955, 0.882, 0.8449, 0.8989, 0.9579, 0.885, 0.8497, 0.8522, 0.9361, 0.9189,
+        0.9196, 0.9096, 0.981, 0.9091, 0.9101, 0.9188, 0.9699, 0.7546, 0.8269, 0.7891, 0.8379,
+        0.7538, 0.8182, 0.7923, 0.8564, 0.8379, 0.8773, 0.9353, 0.9918, 0.7378, 0.7163, 0.7544,
+        0.8578, 0.7334, 0.7345, 0.7628, 0.7136, 0.7144, 0.6726, 0.7399, 0.9785, 0.7553, 0.7743,
+        0.7956, 0.8727]
+      pr_auc: [0.9774, 0.9854, 0.9827, 0.9783, 0.9812, 0.9877, 0.9867, 0.9777, 0.9913, 0.9933,
+        0.9966, 0.9957, 0.971, 0.9582, 0.973, 0.8728, 0.9716, 0.9528, 0.9541, 0.9614, 0.9827,
+        0.98, 0.9764, 0.9751, 0.9791, 0.9762, 0.9782, 0.9602, 0.9406, 0.958, 0.9491, 0.8584,
+        0.9406, 0.9565, 0.9496, 0.843, 0.9635, 0.9722, 0.9862, 0.9919, 0.9329, 0.9256, 0.9345,
+        0.6965, 0.9289, 0.9275, 0.9363, 0.7972, 0.9293, 0.9138, 0.9365, 0.9525, 0.9393, 0.9423,
+        0.9487, 0.8566]
+    labels:
+      - ["roc_auc", 0.9809, "AMP", "SVHN", "CIFAR-10"]

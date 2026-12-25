@@ -153,7 +153,7 @@ def run_audit(db: Session, verification_id: str) -> dict[str, Any]:
             positive_label=exp.config["positive_label"], comparisons=v.comparisons,
             criteria=[{"key": c.key, "state": c.state} for c in v.criteria],
             limitations=v.limitations, published=papers.published_of(m),
-            evidence_checks=quote_checks(db, m),
+            evidence_checks=quote_checks(db, m), task=exp.config["task"],
         )
     )  # fmt: skip
     v.audit_verdict, v.audit_findings, v.audited_at = report.verdict, report.findings, utcnow()

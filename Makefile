@@ -10,11 +10,11 @@ install: ## Install the backend and the frontend
 	cd frontend && npm ci
 
 images: ## Build the sandbox image for scikit-learn experiments and repositories
-	docker build --build-arg BASE_IMAGE=$(IMAGE) -t replicalab/runner-sklearn:1.0.0 backend/runner
+	docker build --build-arg BASE_IMAGE=$(IMAGE) -t replicalab/runner-sklearn:1.1.0 backend/runner
 
 image-torch: ## Build the sandbox image for PyTorch experiments (large)
 	docker build --build-arg BASE_IMAGE=$(IMAGE) --build-arg REQUIREMENTS=requirements-torch.txt \
-	  --build-arg EXTRA_INDEX=https://download.pytorch.org/whl/cpu -t replicalab/runner-torch:1.0.0 backend/runner
+	  --build-arg EXTRA_INDEX=https://download.pytorch.org/whl/cpu -t replicalab/runner-torch:1.1.0 backend/runner
 
 dev: ## Run API, worker and web together. Open http://localhost:3000
 	@trap 'kill 0' INT TERM EXIT; (cd backend && uv run replicalab serve) & (sleep 4; cd backend && uv run replicalab worker) & \
@@ -29,6 +29,9 @@ demo: ## Run the synthetic demonstration from paper to report
 evaluate: ## Measure extraction and decision quality and store the results
 	$(PY) replicalab evaluate --split development
 	$(PY) replicalab evaluate --split held-out
+
+evaluate-papers: ## Measure reading of 20 published papers (downloads them once)
+	$(PY) replicalab evaluate --split papers --folder var/papers
 
 types: ## Write the API description and generate the frontend types from it
 	$(PY) replicalab openapi ../frontend/openapi.json
@@ -71,4 +74,4 @@ sbom: ## Write a software bill of materials for both sides
 	cd backend && uv export --quiet --no-dev --format cyclonedx1.5 -o ../sbom/backend.cdx.json
 	cd frontend && npm sbom --omit=dev --sbom-format cyclonedx > ../sbom/frontend.cdx.json
 
-.PHONY: help install images image-torch dev worker demo evaluate types lint test test-postgres e2e load restore-drill audit sbom docs measure
+.PHONY: help install images image-torch dev worker demo evaluate evaluate-papers types lint test test-postgres e2e load restore-drill audit sbom docs measure

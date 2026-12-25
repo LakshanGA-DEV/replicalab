@@ -1,6 +1,6 @@
 # Implementation status
 
-Version 1.0.0, 25 December 2026. One line per requirement is in the
+Version 1.1.0, 25 December 2026. One line per requirement is in the
 [traceability matrix](REPLICALAB_MASTER_REQUIREMENTS_TRACEABILITY.md). This page is the short version.
 
 ## Works and is tested
@@ -13,12 +13,12 @@ second check, HTML and PDF, manifests, teams, quotas, audit trail, backup and re
 
 | Part | Limit |
 |---|---|
-| Extraction from real papers | A first draft. Published results in unusual tables must be typed in. Equations and pictures are not interpreted. |
+| Extraction from real papers | On papers it had never seen, 94% of the extracted table values were right and 42% of the printed ones were found. Check them, and type in what is missing. Equations and pictures are not interpreted. |
 | arXiv, Crossref, OpenAlex, GitHub, Hugging Face | Tested with recorded or constructed answers, not live |
 | Language model | Tested with a local server that gives scripted answers. No real model was evaluated. |
 | PyTorch | Small networks for tables, on the CPU |
 | Authors' code | Python scripts that write their predictions to a file. Packages must be in the image. |
-| Data | CSV and TSV up to 50 MB |
+| Data | CSV and TSV up to 50 MB, separated by comma, semicolon or tab, saved as UTF-8 with decimal points |
 | Checkpoints | A stopped experiment continues with the next seed. A single run starts again. |
 | Files | A shared folder. No S3. |
 
@@ -34,7 +34,7 @@ second check, HTML and PDF, manifests, teams, quotas, audit trail, backup and re
 ## Never done
 
 A reproduction of a published paper. A test with real users. A deployment on a server. A penetration
-test from outside. An evaluation with annotations made by other people.
+test from outside. An evaluation with annotations made or checked by other people.
 
 ## Simulated for development
 

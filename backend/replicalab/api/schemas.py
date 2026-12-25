@@ -351,6 +351,7 @@ class ResultOut(Read):
     spread: float | None
     spread_kind: str
     model: str
+    dataset: str
     split: str
     is_primary: bool
     state: str
@@ -391,8 +392,9 @@ class ResultIn(Write):
     metric: str = Field(max_length=40)
     value: float = Field(allow_inf_nan=False)
     spread: float | None = Field(default=None, ge=0, allow_inf_nan=False)
-    spread_kind: str = Field(default="", max_length=30)
+    spread_kind: str = Field(default="", max_length=40)
     model: str = Field(default="", max_length=200)
+    dataset: str = Field(default="", max_length=200)
     split: str = Field(default="", max_length=30)
     is_primary: bool = False
 
@@ -400,7 +402,9 @@ class ResultIn(Write):
 class MethodologyRevision(Write):
     base_id: str
     changes: list[FieldChange] = Field(default=[], max_length=100)
-    results: list[ResultIn] | None = Field(default=None, max_length=200)
+    results: list[ResultIn] | None = Field(default=None, max_length=1000)
+    # The results to reproduce, by their ids. Everything else about the results stays as it is.
+    targets: list[str] | None = Field(default=None, max_length=50)
     note: str = Field(default="", max_length=2000)
 
 

@@ -17,8 +17,8 @@ Priority: P0 essential, P1 advanced, P2 platform. `journey` and `screens` are th
 | M4.1 | Project with domain, objective, description, members, history, own records | P0 | `api/routes_projects`, access | `test_every_project_route_hides_other_peoples_projects`, journey | | VERIFIED COMPLETE |
 | M4.2a | PDF upload | P0 | `services/papers`, ingestion | `test_from_paper_to_report`, journey | 25 MB, 120 pages, no scans | VERIFIED COMPLETE |
 | M4.2b | DOI, arXiv, direct address, open-access sources | P0 | `providers/research`, net | `test_arxiv_record_from_a_recorded_answer`, `test_crossref_and_openalex_records_from_recorded_answers` | Recorded answers. No live call in the tests. | IMPLEMENTED, NOT VERIFIED |
-| M4.2c | Title, authors, year, abstract, problem, method, data, settings, metrics, limitations, references | P0 | `extraction/rules` | `test_demo_paper_is_read_completely`, `test_development_set_does_not_regress` | Synthetic documents. Weak on real papers. | PARTIALLY IMPLEMENTED |
-| M4.2d | Use tables, equations, figures, sections | P0 | `ingestion/pdf` | `test_table_values_keep_scale_spread_and_model`, `test_ruled_table_with_metrics_as_rows` | Equations and pictures are not interpreted | PARTIALLY IMPLEMENTED |
+| M4.2c | Title, authors, year, abstract, problem, method, data, settings, metrics, limitations, references | P0 | `extraction/rules` | `test_demo_paper_is_read_completely`, `test_development_set_does_not_regress`, `test_sentences_from_real_papers` | First run on 12 published papers: 26 of 42 stated settings read, 10 offered as a choice, 6 missing | PARTIALLY IMPLEMENTED |
+| M4.2d | Use tables, equations, figures, sections | P0 | `ingestion/pdf`, `ingestion/tables`, `extraction/results` | `test_table_values_keep_scale_spread_and_model`, `test_ruled_table_with_metrics_as_rows`, `test_heading_over_several_columns_names_the_dataset`, `test_heading_repeated_for_the_next_datasets` | First run on 8 published papers: precision 0.938, recall 0.423. Equations and pictures are not interpreted | PARTIALLY IMPLEMENTED |
 | M4.2e | Page, section, table and quote for each value | P0 | `services/papers` | `test_every_extracted_value_quotes_the_document` | | VERIFIED COMPLETE |
 | M4.2f | Interpretation is never shown as a quote | P0 | `extraction/assisted` | `test_model_answers_need_a_real_quote`, `test_inferred_answers_stay_labelled` | | VERIFIED COMPLETE |
 | G3.1a | Missing metadata, duplicates, limits, outages, disagreement | P1 | `providers/research` | `test_one_provider_outage_does_not_stop_the_other`, `test_retries_outages_and_honours_retry_after`, `test_duplicate_files_are_recognised` | | VERIFIED COMPLETE |
@@ -98,14 +98,14 @@ Priority: P0 essential, P1 advanced, P2 platform. `journey` and `screens` are th
 | M6.8 | The auditor calculates by itself | P0 | `verification/auditor` | `test_audit_challenges_a_forged_result` | | VERIFIED COMPLETE |
 | M6.R | Contracts, state, retry and time limits, logs, no loops | P0 | `agents/runtime` | `test_agents_log_failures_and_cannot_use_other_tools` | | VERIFIED COMPLETE |
 | M8.L | Language model behind an interface, checked output | P1 | `providers/llm`, `extraction/assisted` | `test_request_and_usage`, `test_unusable_answers`, `test_language_model_problems_never_stop_ingestion` | Tested against a local server with scripted answers, not with a real model | IMPLEMENTED, NOT VERIFIED |
-| G6.1 | Benchmark with papers from several fields, annotated by people | P1 | `evaluation/corpus` | `test_sets_are_separate` | Synthetic documents only | PARTIALLY IMPLEMENTED |
+| G6.1 | Benchmark with papers from several fields, annotated by people | P1 | `evaluation/corpus`, `evaluation/real_papers` | `test_sets_are_separate`, `test_every_paper_has_a_checksum_an_address_and_answers`, `test_the_first_run_is_reported_as_it_was` | 12 synthetic documents and 20 published papers, one annotation, machine learning only | PARTIALLY IMPLEMENTED |
 | G6.2 | Precision, recall, F1, exact, numeric, evidence | P1 | `evaluation/benchmark` | `test_development_set_does_not_regress` | | VERIFIED COMPLETE |
 | G6.3 | Evidence exists, right place, right value, contradictions | P1 | `evaluation/benchmark` | `test_every_extracted_value_quotes_the_document` | | VERIFIED COMPLETE |
 | G6.4 | Contract, failures and reliability for each agent | P1 | `agents/`, web | [AGENT_ARCHITECTURE.md](AGENT_ARCHITECTURE.md), screens | Counted from use. No separate test set for each agent. | PARTIALLY IMPLEMENTED |
 | G6.5 | Missing stays missing | P0 | extraction | `test_missing_values_stay_missing` | | VERIFIED COMPLETE |
 | G6.6 | Versions, held-out set, history | P1 | `evaluation/benchmark` | `test_sets_are_separate`, `test_saved_results_reach_the_interface` | | VERIFIED COMPLETE |
 | G6.7 | Page with measured quality, failures, time, tokens, cost | P1 | web | `test_saved_results_reach_the_interface`, screens | | VERIFIED COMPLETE |
-| R5.1 | Corpus of real papers from six fields | P1 | | | Three real papers were read by hand | NOT IMPLEMENTED |
+| R5.1 | Corpus of real papers from six fields | P1 | `evaluation/papers.yaml` | `test_every_paper_has_a_checksum_an_address_and_answers` | 20 papers from machine learning venues, some about health and time series, not six fields | PARTIALLY IMPLEMENTED |
 | R5.2 | Eight controlled situations | P0 | `evaluation/scenarios` | `test_every_controlled_scenario_gets_the_right_decision` | One dataset | VERIFIED COMPLETE |
 | R5.3 | Annotations reviewed by people | P1 | | | Needs people who did not write the rules | BLOCKED |
 

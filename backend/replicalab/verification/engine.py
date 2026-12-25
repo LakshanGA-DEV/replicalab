@@ -16,7 +16,7 @@ from replicalab.planning.config import MODEL_PARAMETERS, MetricTarget, ProtocolD
 from replicalab.verification import stats
 from replicalab.verification.metrics import METRICS, comparable
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
 _EPS = 1e-12
 
 CRITICAL, MAJOR, INFO = "critical", "required", "informative"
@@ -108,6 +108,7 @@ def compare_metric(target: MetricTarget, evidence: Evidence) -> dict[str, Any]:
     p = evidence.protocol
     spec = METRICS[target.metric]
     completed = [r for r in evidence.runs if r.state == "COMPLETED"]
+    task = evidence.config.get("task", spec.task)
     out: dict[str, Any] = {
         "metric": target.metric, "label": spec.name, "direction": spec.direction,
         "unit": spec.unit, "is_fraction": spec.is_fraction, "required": target.required,
@@ -119,6 +120,8 @@ def compare_metric(target: MetricTarget, evidence: Evidence) -> dict[str, Any]:
         "non_inferiority": None, "effect_size": None, "sensitivity": None,
     }  # fmt: skip
     ok, why = comparable(target.published_metric, target.metric)
+    if ok and task != spec.task:
+        ok, why = False, f"{spec.name} is a {spec.task} metric, but the experiment is a {task}."
     if not ok:
         out["reason"] = why
         return out
@@ -127,12 +130,16 @@ def compare_metric(target: MetricTarget, evidence: Evidence) -> dict[str, Any]:
         if r["metric"] == target.published_metric
         and abs(r["value"] - target.published_value) <= 1e-9 * max(1.0, abs(r["value"]))
     ]  # fmt: skip
+    # Two rows can show the same number. The one that was chosen as the target is quoted.
+    source.sort(key=lambda r: not r.get("is_primary"))
     if not source:
         out["reason"] = "The published value is not in the approved methodology."
         return out
     out["published_spread"] = source[0].get("spread")
     out["published_spread_kind"] = source[0].get("spread_kind", "")
     out["published_evidence"] = source[0].get("evidence")
+    out["published_model"] = source[0].get("model", "")
+    out["published_dataset"] = source[0].get("dataset", "")
     values = []
     for r in completed:
         m = r.metrics.get(target.metric)

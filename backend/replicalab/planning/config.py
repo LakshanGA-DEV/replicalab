@@ -163,7 +163,7 @@ class ExperimentConfig(Strict):
     target: str = Field(min_length=1, max_length=200)
     positive_label: str | None = None
     drop_columns: list[str] = []
-    separator: Literal[",", "\t"] = ","
+    separator: Literal[",", "\t", ";"] = ","
     split: SplitConfig = SplitConfig()
     preprocessing: PreprocessingConfig = PreprocessingConfig()
     model: ModelConfig = ModelConfig()

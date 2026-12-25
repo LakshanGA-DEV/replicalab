@@ -9,15 +9,15 @@ filled in from general knowledge.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
 from replicalab.core.enums import EvidenceState as S
 from replicalab.extraction.catalogue import FIELDS, HYPERPARAMETER_PREFIX
-from replicalab.verification.metrics import METRICS
+from replicalab.extraction.results import metric_in, published
 
-VERSION = "rules-1.1.0"
+VERSION = "rules-1.2.0"
 
 KNOWN_HEADINGS = {
     "abstract", "introduction", "background", "related work", "method", "methods",
@@ -126,7 +126,14 @@ def build_sections(parsed: dict[str, Any]) -> list[Section]:
         table_rows = {" ".join(c for c in r if c) for t in page["tables"] for r in t["rows"]}
         for ln in page["lines"]:
             text = ln["text"].strip()
-            if not text or re.fullmatch(r"\d{1,4}", text) or text in table_rows:
+            if (
+                not text
+                or re.fullmatch(r"\d{1,4}", text)
+                or text in table_rows
+                or ln.get("in_table")
+            ):
+                continue
+            if ln["size"] < 0.7 * body:  # Labels inside charts are not running text.
                 continue
             in_title = n == 1 and ln["size"] >= title_size - 0.2 and title_size > body * 1.15
             heading = None if in_title and len(sections) == 1 else _heading(ln, body)
@@ -145,6 +152,8 @@ def build_sections(parsed: dict[str, Any]) -> list[Section]:
     return [s for s in sections if s.text] + tables
 
 
+# Names with an inner capital that a line break splits.
+_BROKEN = re.compile(r"\b(?:Py-Torch|Tensor-Flow|Light-GBM|XG-Boost|Cat-Boost|Res-Net)\b")
 _ABBREVIATION = re.compile(
     r"(?:\b(?:e\.g|i\.e|al|Fig|Figs|Eq|Eqs|Tab|Sec|vs|cf|approx|No|resp|Dr|St)\.|\b[A-Z]\.)$"
 )
@@ -165,6 +174,9 @@ def sentences(sections: list[Section]) -> Iterator[Sentence]:
                 start = page
             if buffer.endswith("-") and text[:1].islower():
                 buffer = buffer[:-1] + text
+            elif re.search(r"\w-$", buffer) and text[:1].isalnum():
+                buffer += text
+                buffer = _BROKEN.sub(lambda m: m.group(0).replace("-", ""), buffer)
             else:
                 buffer = f"{buffer} {text}".strip()
             while True:
@@ -186,13 +198,23 @@ def sentences(sections: list[Section]) -> Iterator[Sentence]:
 
 def clean_text(section: Section) -> str:
     text = re.sub(r"\n\f\d+\f", "\n", section.text).strip()
-    return re.sub(r"(?<=[a-z])-\n(?=[a-z])", "", text)
+    return _BROKEN.sub(
+        lambda m: m.group(0).replace("-", ""), re.sub(r"-\n(?=(\w))", _at_line_end, text)
+    )
+
+
+def _at_line_end(m: re.Match[str]) -> str:
+    """A hyphen before a small letter splits a word. "CIFAR-" before "10" keeps it."""
+    return "" if m.group(1).islower() else "-"
 
 
 # --- Value patterns -------------------------------------------------------------------
 
 _NUM = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
-_SCI = r"(\d+(?:\.\d+)?(?:\s*[x×·]\s*10\s*\^?\s*[-−–]\s*\d+|e[-−–]?\d+)?|10\s*\^?\s*[-−–]\s*\d+)"
+_SCI = (
+    r"(10\s*\^?\s*[-−–]\s*\d+|\d+(?:\.\d+)?\s*[x×·∗*]\s*10\s*\^?\s*[-−–]\s*\d+|\d+(?:\.\d+)?e[-−–]?\d+|"
+    r"\d*\.?\d+(?!\s*[x×·]\s*10|[\d^]|\.\d))"
+)
 _WORDS = {w: i for i, w in enumerate(
     ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"])}  # fmt: skip
 
@@ -234,9 +256,18 @@ HYPERPARAMETERS: list[tuple[str, str, str]] = [
 ]  # fmt: skip
 
 
+# One-letter names mean many things in a paper. They count only next to a model that has them.
+_ONLY_WITH = {
+    "C": r"\bSVMs?\b|\bSVC\b|support[- ]vector|logistic regression",
+    "kernel": r"\bSVMs?\b|\bSVC\b|support[- ]vector|Gaussian process|kernel ridge",
+    "gamma": r"\bSVMs?\b|\bSVC\b|support[- ]vector|kernel ridge",
+    "alpha": r"\bridge\b|\blasso\b|elastic net",
+}
+
+
 def _number(text: str) -> float:
     text = text.replace(",", "").replace("−", "-").replace("–", "-").replace(" ", "")
-    if m := re.fullmatch(r"(\d+(?:\.\d+)?)[x×·]10\^?-(\d+)", text):
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)[x×·∗*]10\^?-(\d+)", text):
         return float(m.group(1)) * 10 ** -int(m.group(2))
     if m := re.fullmatch(r"10\^?-(\d+)", text):
         return float(f"1e-{m.group(1)}")
@@ -272,9 +303,15 @@ class Rules:
             Candidate(value, s.text[:600], s.section, s.page, self.where(s.section))
         )
 
-    def scan(self, key: str, pattern: str, convert: Any = None, flags: int = re.I) -> None:
+    def scan(
+        self, key: str, pattern: str, convert: Any = None, flags: int = re.I, context: str = ""
+    ) -> None:
         rx = re.compile(pattern, flags)
         for s in self.sentences:
+            if convert and "(cid:" in s.text:
+                continue  # Text of a formula. Its numbers are not settings.
+            if context and not re.search(context, s.text, re.I):
+                continue
             for m in rx.finditer(s.text):
                 raw = m.groupdict().get("v") or (m.group(1) if m.groups() else m.group(0))
                 value = convert(raw) if convert else raw.strip(" ,;:.")
@@ -288,7 +325,7 @@ class Rules:
             if where and not re.search(where, self.sections[s.section].title, re.I):
                 continue
             if rx.search(s.text):
-                self.add(key, s.text[:400], s)
+                self.add(key, re.sub(r"\s*\(cid:\d+\)", "", s.text)[:400], s)
                 return
 
     # Each group below fills one part of the specification.
@@ -337,13 +374,17 @@ class Rules:
         if "dataset_name" not in self.found:
             self.scan(
                 "dataset_name",
-                r"\b(CIFAR-?100?|MNIST|Fashion-MNIST|ImageNet|SST-2|IMDB|SQuAD|AG News|Iris|COCO)\b",
+                r"\b(?<!pretrained on )(?<!pre-trained on )(CIFAR-?100?|Fashion-MNIST|MNIST|ImageNet|SST-2|IMDB|SQuAD|AG News|Iris|COCO)\b",
                 None,
                 0,
+                context=r"^(?!.*\bpre-?train)",
             )
         self.scan(
             "dataset_source",
-            r"\b(?:obtained|downloaded|available|retrieved|taken|collected|sourced)\s+(?:\w+\s+)?(?:from|at)\s+(?:the\s+)?([^.;,()]{3,90}?(?:\.\w{2,4}[^\s;,()]*)?)(?=[.;,()]|\s+(?:and|which|that|on|in)\b|$)",
+            r"\b(?:(?:obtained|downloaded|retrieved|taken|collected|sourced)\s+(?:\w+\s+)?(?:from|at|through)|available\s+(?:\w+\s+)?(?:from|at|on|through))\s+(?:the\s+)?"
+            r"(https?://[^\s;,()]+(?=\s)|[^.;,()]{3,90}?(?:\.\w{2,4}[^\s;,()]*)?)(?=[.;,()]|\s+(?:and|which|that|on|in)\b|$)",
+            self._source,
+            context=r"\b(?:data|data ?sets?|corpus|corpora|records|images|recordings|cohorts?|samples|benchmark)\b",
         )
         self.scan(
             "dataset_version",
@@ -355,16 +396,19 @@ class Rules:
             n = to_int(t)
             return n if n >= 20 else None  # "8 images" is a batch, not a dataset.
 
-        unit = r"(?:samples|records|instances|examples|rows|observations|patients|images|sentences|reviews|data points|documents|participants|time steps|cases)"
+        unit = r"(?:samples|records|instances|examples|rows|observations|patients|images|sentences|reviews|data points|documents|participants|cases)"
         self.scan(
             "sample_count",
-            rf"(?<!batch size )(?<!batches )(?<!batch )\b(?:contains?|consists? of|compris(?:es|ing)|includes?|has|have|with|of|total of|on|are)\s+(?:a total of\s+)?{_NUM}\s+(?:\w+\s+){{0,2}}{unit}\b",
+            rf"(?<!batch size )(?<!batches )(?<!batch )(?<!\d )(?<!number )(?<!samples )\b(?:contains?|consists? of|compris(?:es|ing)|includes?|has|have|with|of|total of|on|are)\s+(?:a total of\s+)?{_NUM}\s+(?:\w+\s+){{0,2}}{unit}\b",
             size,
         )
         self.scan(
             "feature_count",
-            rf"\b{_NUM}\s+(?:\w+\s+){{0,2}}(?:features|attributes|predictors|variables|covariates)\b",
-            to_int,
+            # Not "ResNet-50 features", "7 spurious features" or the χ² variables of a formula.
+            rf"(?<![-χ/^] )(?<![-/^.\w]){_NUM}\s+(?!(?:\w+\s+)?(?:spurious|irrelevant|noisy|latent|random|most|important|selected|additional|new)\b)"
+            r"(?:\w+\s+){0,2}(?:features|attributes|predictors|variables|covariates)\b",
+            lambda t: n if (n := to_int(t)) and n > 1 else None,
+            context=r"^(?!.*χ\s*\^?\s*2)",
         )
         self.scan(
             "target",
@@ -372,7 +416,7 @@ class Rules:
         )
         self.first_sentence(
             "class_distribution",
-            r"\bclass(?:es)?\b[^.]*\b(?:balanced|imbalanced|distribution|ratio)\b|\d+(?:\.\d+)?\s*%\s+(?:of\s+\w+\s+)?(?:are\s+|were\s+|is\s+)?positives?\b",
+            r"\bclass(?:es)?[- ](?:im)?(?:balanced?|distributions?|ratios?)\b|\bclass(?:es)?\b[^.]{0,60}\b(?:is|are|was|were)\b[^.]{0,20}\b(?:im)?balanced\b|\b(?:im)?balanced\b[^.]{0,30}\bclass(?:es)?\b|\d+(?:\.\d+)?\s*%\s+(?:of\s+\w+\s+)?(?:are\s+|were\s+|is\s+)?positives?\b",
         )
         self.first_sentence(
             "features", r"\bfeatures\b[^.]*\b(?:include|are|describe|represent|such as)\b"
@@ -392,19 +436,32 @@ class Rules:
         )
         self.scan(
             "normalization",
-            r"(z-?score(?: normali[sz]ation| standardi[sz]ation)?|standardi[sz](?:ed|ation|ing)|min-?max (?:scal\w+|normali[sz]\w+)|zero mean and unit variance|(?:no|without) (?:feature )?(?:scaling|normali[sz]ation)|scaled to (?:the range )?\[0,\s*1\]|robust scal\w+)",
+            r"(z-?score(?: normali[sz]ation| standardi[sz]ation)?|standardi[sz](?:ed|ation|ing)|min-?max (?:scal\w+|normali[sz]\w+)|zero mean and unit variance|(?:no|without) (?:any )?(?:feature|input|data) (?:scaling|normali[sz]ation)|(?:no|without) normali[sz]ation|scaled to (?:the range )?\[0,\s*1\]|robust scal\w+)",
             self._scaling,
         )
         self.scan(
             "encoding",
             r"(one-?hot[- ]encod\w+|ordinal[- ]encod\w+|label[- ]encod\w+|dummy variables)",
             lambda t: "one-hot" if t.lower().startswith(("one", "dummy")) else "ordinal",
+            # The one-hot vector of a label or an architecture says nothing about the columns.
+            context=r"^(?!.*\b(?:representations?|vectors?|labels|classes|architectures?|cells?)\b)",
         )
 
     @staticmethod
     def _dataset_name(text: str) -> str | None:
         text = re.sub(r"\s+(?:of|and|for)$", "", text.strip(" ."))
         return None if text.lower() in {"the", "our", "this", "a", "training", "test"} else text
+
+    @staticmethod
+    def _source(text: str) -> str | None:
+        """A place has a name or an address. "Different sources" is neither."""
+        text = text.strip(" .")
+        named = re.search(
+            r"https?://|www\.|\.(?:org|com|edu|gov|net)\b|(?<![\w-])[A-Z][A-Za-z]{2,}", text
+        )
+        return (
+            text if named and not re.search(r"\b(?:Eq|Fig|Table|Section|Algorithm)", text) else None
+        )
 
     @staticmethod
     def _missing(text: str) -> str:
@@ -425,8 +482,32 @@ class Rules:
             return "minmax"
         return "robust" if t.startswith("robust") else "standard"
 
+    def _listed(self, text: str, s: Sentence) -> bool:
+        """ "75% and 25% for training and testing": shares and sets in the same order."""
+        shares = [
+            (m.start(), float(m.group(1))) for m in re.finditer(r"(\d{1,2}(?:\.\d+)?)\s*%", text)
+        ]
+        named = [
+            (m.start(), key)
+            for key, rx in (("train_fraction", r"\btrain(?:ing)?\b"),
+                            ("validation_fraction", r"\b(?:validation|validating|development)\b"),
+                            ("test_fraction", r"\b(?:test(?:ing)?|held[- ]out|evaluation)\b"))
+            if (m := re.search(rx, text, re.I))
+        ]  # fmt: skip
+        named.sort()
+        if len(shares) not in {2, 3} or len(shares) != len(named):
+            return False
+        if abs(sum(v for _, v in shares) - 100) > 1e-9:
+            return False
+        if not (shares[-1][0] < named[0][0] or named[-1][0] < shares[0][0]):
+            return False
+        for (_, v), (_, key) in zip(shares, named, strict=True):
+            self.add(key, round(v / 100, 6), s)
+        return True
+
     def splits(self) -> None:
         pct = r"(\d{1,2}(?:\.\d+)?)\s*%"
+        sets = r"train(?:ing)?|test(?:ing)?|validation|development"
         for s in self.sentences:
             # "93% accuracy on the test set" is a score, not a share of the data.
             score = r"(?:accuracy|precision|recall|scores?|AUC|F1|m?AP|errors?|improvement|loss)"
@@ -435,16 +516,28 @@ class Rules:
                 rf"{score}\s*(?:rates?\s*)?(?:of|=|is|was|:)?\s*{percent}|{percent}\s+(?:[\w-]+\s+){{0,3}}?{score}",
                 " ", s.text, flags=re.I,
             )  # fmt: skip
-            if not re.search(r"split|train|test|validat|held[- ]out|partition", t, re.I):
+            if not re.search(
+                r"\b(?:split|partition|divid|held[- ]out|hold|reserv|(?:sub)?sets?\b|remaining|rest\b)|%\s*(?:of [\w ]{3,30})?(?:for|as)\s|"
+                r"\d\s*[/:-]\s*\d+\s*[/:-]\s*\d", t, re.I
+            ) or re.search(r"%\s*(?:to|[-–])\s*\d+\s*%", t):  # fmt: skip
                 continue
             ratio = re.search(r"\b(\d{2})\s*[/:–-]\s*(\d{1,2})(?:\s*[/:–-]\s*(\d{1,2}))?\b", t)
+            if self._listed(t, s):
+                continue
             if ratio and re.search(r"split|partition|ratio", t, re.I):
                 parts = [int(g) for g in ratio.groups() if g]
                 if sum(parts) == 100:
                     self.add("train_fraction", parts[0] / 100, s)
                     if len(parts) == 3:
                         self.add("validation_fraction", parts[1] / 100, s)
-                    self.add("test_fraction", parts[-1] / 100, s)
+                    second = "test_fraction"
+                    if (
+                        len(parts) == 2
+                        and re.search(r"validat|\bdev", t, re.I)
+                        and not re.search(r"\btest", t, re.I)
+                    ):
+                        second = "validation_fraction"
+                    self.add(second, parts[-1] / 100, s)
                     continue
             for key, word in (
                 ("train_fraction", r"train(?:ing)?"),
@@ -452,12 +545,17 @@ class Rules:
                 ("test_fraction", r"test(?:ing)?|held[- ]out|evaluation"),
             ):
                 m = re.search(
-                    rf"{pct}\s*(?:of (?:the )?(?:\w+\s){{0,2}})?(?:is |was |are |were )?(?:\w+\s){{0,2}}?(?:for|as|in(?:to)?|to)?\s*"
+                    rf"{pct}\s*(?!of (?:the |all |our )?(?:{sets})\b)(?:of (?:the )?(?:\w+\s){{0,2}})?(?:is |was |are |were )?(?:\w+\s){{0,2}}?(?:for|as|in(?:to)?|to)?\s*"
                     rf"(?:the |a )?(?:{word})\b", t, re.I
                 ) or re.search(rf"\b(?:{word})\s*(?:set|split)?\s*(?:\(|of|:|=|contains)\s*{pct}", t, re.I)  # fmt: skip
                 if m and 0 < float(m.group(1)) < 100:
                     self.add(key, round(float(m.group(1)) / 100, 6), s)
-        self.scan("stratified", r"\b(stratif\w+)\b", lambda _: True)
+        self.scan(
+            "stratified",
+            r"\b(stratif\w+)\b",
+            lambda _: True,
+            context=r"\b(?:splits?|sampl\w+|folds?|cross[- ]?validation|partition\w*|train\w*|divid\w+|class(?:es)?|hold-?out)\b",
+        )
         self.scan(
             "cross_validation",
             r"\b(\d{1,2}|two|three|five|ten)[- ]?fold\s+(?:\w+\s+)?cross[- ]?validat",
@@ -467,28 +565,27 @@ class Rules:
     def training(self) -> None:
         self.scan(
             "optimizer",
-            r"\b(AdamW|Adam|SGD|stochastic gradient descent|RMSprop|Adagrad|L-?BFGS)\b",
-            lambda t: {"stochastic gradient descent": "SGD"}.get(t.lower(), t),
+            r"(?<!such as )(?<!e\.g\. )(?<![A-Z] )(?<!e\.g\., )\b(AdamW|Adam|ADAM|SGD|stochastic gradient descent|RMSprop|Adagrad|L-?BFGS)\b",
+            lambda t: {"stochastic gradient descent": "SGD", "adam": "Adam"}.get(t.lower(), t),
             0,
+            context=r"^(?!.*\bwe compare).*(?:train|optimi[sz]\w+ (?:with|using|by)|optimi[sz]er|learning rate|momentum|weight decay|fine-?tun|\bfit\b|minimi[sz])",
         )
         self.scan(
             "loss",
             r"\b((?:binary |categorical )?cross[- ]entropy|mean squared error loss|MSE loss|hinge loss|focal loss|L1 loss)\b",
-            str.lower,
+            lambda t: t.lower().replace("cross entropy", "cross-entropy"),
         )
-        self.scan(
-            "learning_rate",
-            r"learning[- ]rate(?: of| was set to| set to| is| was| to|\s*=|\s*:)?\s*" + _SCI,
-            _number,
-        )
+        rates = r"(?<!minimum )(?<!final )(?<!min )learning[- ]rates?(?: of| was set to| set to| is| was| to| from|\s*=|\s*:)?\s*"
+        self._several("learning_rate", rates, _SCI, _number)
         self.scan(
             "lr_scheduler",
             r"\b(cosine (?:annealing|decay|schedule)|step decay|exponential decay|linear warm-?up|warm-?up|reduce(?:d)? on plateau)\b",
             str.lower,
         )
-        self.scan(
+        self._several(
             "batch_size",
-            r"(?:mini-?)?batch(?:es)?(?:[- ]size)?(?: of(?: size)?| was set to| set to| is| was| to|\s*=|\s*:)\s*(\d+)",
+            r"(?:mini-?)?batch(?:es)?(?:[- ]?sizes?(?: of| was set to| set to| is| was| to|\s*=|\s*:)?|\s+of(?:\s+size)?)\s*",
+            r"(\d+)(?!\.\d)",
             int,
         )
         self.scan(
@@ -500,6 +597,7 @@ class Rules:
             "early_stopping",
             r"\b(early stopping(?: with (?:a )?patience (?:of )?\d+(?: epochs)?)?)",
             str.lower,
+            context=r"^(?!.*\b(?:without|no|not use|did not|do not|nor)\b[^.]{0,40}\bearly stopping)",
         )
         self.scan(
             "framework",
@@ -510,6 +608,7 @@ class Rules:
         self.scan(
             "hardware",
             r"\b((?:NVIDIA\s+)?(?:Tesla\s+|GeForce\s+)?(?:V100|A100|H100|P100|T4|RTX\s*\d{4}|GTX\s*\d{4}|TPU\s*v\d)|(?:\d+[- ]core\s+)CPU|single CPU)\b",
+            self._hardware,
         )
         self.scan(
             "code_url",
@@ -522,9 +621,33 @@ class Rules:
         )
         self.scan(
             "run_count",
-            r"\b(?:over|across|repeated|averaged? (?:over|across)|mean of)\s+(\d+|two|three|five|ten)\s+(?:independent\s+|different\s+|random\s+)*(?:runs|times|seeds|repetitions|trials)\b",
+            r"\b(?:over|across|averaged? (?:over|across)|mean of|with|using)\s+(\d+|two|three|five|ten)\s+(?:independent\s+|different\s+|random\s+)*(?:runs|seeds|repetitions|trials|experiments|splits|initiali[sz]ations)\b",
             lambda t: _WORDS.get(t.lower()) or int(t),
         )
+        self.scan(
+            "run_count",
+            r"\brepeat(?:ed)?\s+(?:[\w-]+\s+){0,4}?(\d+|two|three|five|ten)\s+times\b",
+            lambda t: _WORDS.get(t.lower()) or int(t),
+            context=r"\b(?:experiments?|training|procedure|runs?|splits?|evaluation|process)\b",
+        )
+
+    def _several(self, key: str, lead: str, one: str, convert: Callable[[str], Any]) -> None:
+        """A value, or each value of a list such as "0.1, 0.01 and 0.001"."""
+        rx = re.compile(rf"{lead}(?P<all>{one}(?:\s*(?:,|and|or|,\s*and)\s*{one})*)", re.I)
+        for s in self.sentences:
+            if "(cid:" in s.text:
+                continue
+            for m in rx.finditer(s.text):
+                for raw in re.finditer(one, m["all"]):
+                    value = convert(raw.group(0))
+                    if value:
+                        self.add(key, value, s)
+
+    @staticmethod
+    def _hardware(text: str) -> str:
+        """The same card is written with and without its maker."""
+        t = re.sub(r"NVIDIA|GeForce|Tesla", "", text, flags=re.I).strip()
+        return re.sub(r"^(RTX|GTX)\s*(\d)", r"\1 \2", t, flags=re.I)
 
     def model(self) -> None:
         """The proposed model is the one tied to a first-person verb, else the most used."""
@@ -571,7 +694,11 @@ class Rules:
         )
 
     def hyperparameters(self) -> None:
+        text = " ".join(s.text for s in self.sentences)
         for name, pattern, kind in HYPERPARAMETERS:
+            needed = _ONLY_WITH.get(name)
+            if needed and not re.search(needed, text, re.I):
+                continue
             self.scan(HYPERPARAMETER_PREFIX + name, pattern, lambda t, k=kind: _coerce(t, k))
         known = {n: k for n, _, k in HYPERPARAMETERS}
         aliases = {
@@ -584,21 +711,29 @@ class Rules:
         for i, s in enumerate(self.sections):
             if s.kind != "table" or not re.search(r"param|config|setting", s.title, re.I):
                 continue
+            own = next((j for j, c in enumerate(s.rows[0]) if re.search(r"\bours?\b", c, re.I)), 0)
             for row in s.rows:
                 cells = [c for c in row if c]
                 if len(cells) < 2:
                     continue
-                label, raw = cells[0].strip().lower(), cells[1].strip()
+                label = cells[0].strip().lower()
+                # One column for each model: the paper's own one, or every value to choose from.
+                raws = [row[own]] if own and own < len(row) and row[own] else cells[1:]
+                if any(metric_in(c) for c in s.rows[0]):
+                    raws = cells[1:2]  # "Learning rate | 0.01 | 0.19": the rest are results.
                 sentence = Sentence(" | ".join(cells), i, s.page_start)
                 name = aliases.get(label, label.replace(" ", "_") if label != "c" else "C")
-                try:
-                    if label in plain:
-                        key, conv = plain[label]
-                        self.add(key, conv(raw), sentence)
-                    elif name in known:
-                        self.add(HYPERPARAMETER_PREFIX + name, _coerce(raw, known[name]), sentence)
-                except (ValueError, KeyError):
-                    continue
+                for raw in raws:
+                    raw = re.sub(r"\s*\([^)]*\)\s*$", "", raw.strip())
+                    try:
+                        if label in plain:
+                            key, conv = plain[label]
+                            self.add(key, conv(raw), sentence)
+                        elif name in known:
+                            value = _coerce(raw, known[name])
+                            self.add(HYPERPARAMETER_PREFIX + name, value, sentence)
+                    except (ValueError, KeyError):
+                        continue
 
     def infer(self) -> None:
         def single(key: str) -> Candidate | None:
@@ -627,6 +762,15 @@ class Rules:
             n = len(seeds.value)
             self.inferred["run_count"] = (n, f"The paper lists {n} seeds.", seeds)
 
+    def _about_others(self, c: Candidate) -> bool:
+        title = self.sections[c.section].title
+        if re.search(r"related work|prior work|literature", title, re.I):
+            return True
+        if re.search(r"background|introduction", title, re.I):
+            return not re.search(r"\b(?:we|our|us)\b", c.quote, re.I)
+        cited = re.search(r"\bet al\b|\(\d{4}\)|\b(?:19|20)\d{2}\)", c.quote)
+        return bool(cited) and not re.search(r"\b(?:we|our|us)\b", c.quote, re.I)
+
     def resolve(self) -> list[ExtractedField]:
         out: list[ExtractedField] = []
         hp = sorted(k for k in self.found if k.startswith(HYPERPARAMETER_PREFIX))
@@ -635,6 +779,20 @@ class Rules:
             distinct: dict[str, Candidate] = {}
             for c in found:
                 distinct.setdefault(str(c.value).lower(), c)
+            if len(distinct) > 1:
+                own = [c for c in found if key == "code_url" or not self._about_others(c)]
+                values = {str(c.value).lower() for c in own}
+                if len(values) == 1:
+                    others = [c for v, c in distinct.items() if v not in values]
+                    listed = ", ".join(str(c.value) for c in others[:4])
+                    out.append(
+                        ExtractedField(
+                            key, own[0].value, S.EXTRACTED,
+                            f"Other values appear only where the paper describes other work: {listed}.",
+                            own[0], others,
+                        )
+                    )  # fmt: skip
+                    continue
             if len(distinct) == 1:
                 out.append(ExtractedField(key, found[0].value, S.EXTRACTED, evidence=found[0]))
             elif len(distinct) > 1:
@@ -655,206 +813,6 @@ class Rules:
             else:
                 out.append(ExtractedField(key, None, S.MISSING, "Not found in the paper."))
         return out
-
-
-# --- Published results ----------------------------------------------------------------
-
-_METRIC_NAMES: list[tuple[str, str]] = [
-    ("balanced_accuracy", r"balanced acc(?:uracy)?\.?"),
-    ("accuracy", r"(?:test |classification |top-1 )?acc(?:uracy)?\.?"),
-    *[
-        (f"{base}_{avg}", rf"(?:{avg}[- ](?:averaged? )?(?:{names})|(?:{names})[- ]?\(?{avg}\)?)")
-        for base, names in (("f1", r"F1(?:[- ]?(?:score|measure))?"), ("precision", "precision"), ("recall", "recall"))
-        for avg in ("macro", "micro", "weighted")
-    ],
-    ("f1", r"F1(?:[- ]?(?:score|measure))?|F[- ]measure|F-?score"),
-    ("precision", r"prec(?:ision)?\.?"),
-    ("recall", r"rec(?:all)?\.?|sensitivity"),
-    ("pr_auc", r"PR[- ]?AUC|AUPRC|average precision"),
-    ("roc_auc", r"(?:ROC[- ]?AUC|AUC[- ]?ROC|AUROC|AUC)"),
-    ("log_loss", r"log[- ]loss"),
-    ("mcc", r"MCC|Matthews correlation(?: coefficient)?"),
-    ("rmse", r"RMSE"),
-    ("mse", r"MSE"),
-    ("mae", r"MAE"),
-    ("r2", r"R\^?2|R²"),
-]  # fmt: skip
-_VALUE = re.compile(
-    r"^\*{0,2}\s*(-?\d*\.?\d+)\s*(%)?\s*(?:(?:±|\+/-|\\pm)\s*(\d*\.?\d+)\s*%?|\((\d*\.?\d+)\))?\s*(%)?\s*\*{0,2}$"
-)
-
-
-def metric_key(header: str) -> str | None:
-    text = re.sub(r"[↑↓*]|\((?:%|↑|↓)\)|%", "", header).strip()
-    for key, rx in _METRIC_NAMES:
-        if re.fullmatch(rf"(?:{rx})", text, re.I):
-            return key
-    return None
-
-
-def to_scale(
-    metric: str, value: float, percent: bool, siblings: Iterable[float] = ()
-) -> tuple[float, bool]:
-    """Bring a bounded metric to 0..1. Returns the value and whether it was a percentage."""
-    spec = METRICS.get(metric) or METRICS.get(f"{metric}_binary")
-    if spec is None or not spec.is_fraction:
-        return value, False
-    if percent or abs(value) > 1 or any(abs(v) > 1 for v in siblings):
-        return round(value / 100, 10), True
-    return value, False
-
-
-def _spread_kind(text: str) -> str:
-    if re.search(r"standard deviation|\bstd\b|± ?s\.?d", text, re.I):
-        return "standard deviation"
-    if re.search(r"standard error", text, re.I):
-        return "standard error"
-    return (
-        "95% confidence interval"
-        if re.search(r"confidence interval", text, re.I)
-        else "unspecified"
-    )
-
-
-def published_results(rules: Rules, model: str | None) -> list[ExtractedResult]:
-    results: list[ExtractedResult] = []
-    for i, s in enumerate(rules.sections):
-        if s.kind != "table" or len(s.rows) < 2:
-            continue
-        header_at = next(
-            (
-                r
-                for r, row in enumerate(s.rows[:3])
-                if any(metric_key(c) for c in row) and not any(_VALUE.match(c) for c in row)
-            ),
-            None,
-        )
-        if header_at is not None:
-            columns = {j: k for j, c in enumerate(s.rows[header_at]) if (k := metric_key(c))}
-            headers = s.rows[header_at]
-            body = s.rows[header_at + 1 :]
-            cells = [
-                (row, j, k, " ".join(c for n, c in enumerate(row) if n not in columns and c))
-                for row in body
-                for j, k in columns.items()
-                if j < len(row)
-            ]
-        else:  # Metrics as rows: "Accuracy | 0.93"
-            headers = s.rows[0]
-            cells = [
-                (row, j, k, headers[j] if j < len(headers) else "")
-                for row in s.rows
-                if row and (k := metric_key(row[0]))
-                for j in range(1, len(row))
-            ]
-        by_column: dict[tuple[int, str], list[float]] = {}
-        for row, j, k, _ in cells:
-            if m := _VALUE.match(row[j]):
-                by_column.setdefault((j, k), []).append(float(m.group(1)))
-        caption_percent = bool(re.search(r"\(%\)|in percent|percentages?", s.title, re.I))
-        for row, j, k, label in cells:
-            m = _VALUE.match(row[j])
-            if not m:
-                continue
-            head = headers[j] if header_at is not None and j < len(headers) else ""
-            percent = bool(m.group(2) or m.group(5)) or "%" in head or caption_percent
-            value, scaled = to_scale(k, float(m.group(1)), percent, by_column[(j, k)])
-            spread = m.group(3) or m.group(4)
-            quote = " | ".join(c for c in row if c)
-            c = Candidate(value, quote, i, s.page_start, s.title[:120])
-            results.append(
-                ExtractedResult(
-                    k, value, row[j].strip(), c,
-                    spread=round(float(spread) / (100 if scaled else 1), 10) if spread else None,
-                    spread_kind=_spread_kind(s.title + " " + _near(rules, s.title)) if spread else "",
-                    model=label, split="test" if re.search(r"\btest\b", s.title, re.I) else "",
-                )
-            )  # fmt: skip
-    if not results:
-        results = _from_prose(rules)
-    _qualify(rules, results)
-    _choose_primary(results, model)
-    return results
-
-
-def _near(rules: Rules, title: str) -> str:
-    label = re.match(r"(Table\s*\w+)", title, re.I)
-    if not label:
-        return ""
-    return " ".join(
-        s.text for s in rules.sentences if re.search(rf"\b{label.group(1)}\b", s.text, re.I)
-    )
-
-
-def _from_prose(rules: Rules) -> list[ExtractedResult]:
-    out: list[ExtractedResult] = []
-    seen: set[tuple[str, float]] = set()
-    verb = (
-        r"\b(?:achiev|obtain|reach|report|attain|yield|result|perform|score|accuracy (?:is|was|of))"
-    )
-    for s in rules.sentences:
-        if not re.search(verb, s.text, re.I) or re.search(
-            r"\bprior work|previous(?:ly)?\b", s.text, re.I
-        ):
-            continue
-        for key, rx in _METRIC_NAMES:
-            for m in re.finditer(
-                rf"\b(?:{rx})(?![\w])\s*(?:score\s*)?(?:of|is|was|=|:|reached|reaches)\s*(\d*\.?\d+)\s*(%)?"
-                rf"(?:\s*±\s*(\d*\.?\d+))?", s.text, re.I
-            ):  # fmt: skip
-                before = s.text[max(0, m.start() - 12) : m.start()].lower()
-                if key in {"f1", "precision", "recall"} and re.search(
-                    r"(macro|micro|weighted)[- ]$", before
-                ):
-                    continue
-                value, scaled = to_scale(key, float(m.group(1)), bool(m.group(2)))
-                if (key, value) in seen:
-                    continue
-                seen.add((key, value))
-                c = Candidate(value, s.text[:600], s.section, s.page, rules.where(s.section))
-                spread = float(m.group(3)) / (100 if scaled else 1) if m.group(3) else None
-                out.append(
-                    ExtractedResult(
-                        key, value, m.group(1) + (m.group(2) or ""), c, spread=spread,
-                        spread_kind=_spread_kind(s.text) if spread is not None else "",
-                    )
-                )  # fmt: skip
-    return out
-
-
-def _qualify(rules: Rules, results: list[ExtractedResult]) -> None:
-    """Attach the averaging the paper states elsewhere, or say that it is not stated."""
-    for r in results:
-        if r.metric not in {"f1", "precision", "recall"}:
-            continue
-        name = {"f1": r"F1"}.get(r.metric, r.metric)
-        stated = {
-            a.lower()
-            for s in rules.sentences
-            for a in re.findall(rf"\b(macro|micro|weighted)\b[^.]{{0,40}}\b{name}", s.text, re.I)
-            + re.findall(rf"\b{name}[^.]{{0,60}}\b(macro|micro|weighted)\b", s.text, re.I)
-        }
-        if len(stated) == 1:
-            r.metric = f"{r.metric}_{stated.pop()}"
-        else:
-            r.ambiguity = (
-                "The paper does not say how this metric is averaged (positive class, macro, "
-                "micro or weighted)."
-            )
-
-
-def _choose_primary(results: list[ExtractedResult], model: str | None) -> None:
-    if not results:
-        return
-    pattern = dict(MODELS).get(model or "")
-    mine = [r for r in results if pattern and re.search(rf"\b(?:{pattern})", r.model, re.I)]
-    ours = [r for r in results if re.search(r"\b(?:ours|proposed)\b", r.model, re.I)]
-    labels = {r.model for r in results}
-    chosen = ours or mine or (results if len(labels) == 1 else [])
-    if len({r.model for r in chosen}) > 1:
-        chosen = [r for r in chosen if r.model == chosen[0].model]
-    for r in chosen:
-        r.is_primary = True
 
 
 # --- Claims, front matter and safety ---------------------------------------------------
@@ -892,7 +850,7 @@ def extract(parsed: dict[str, Any]) -> Extraction:
         step()
     fields = rules.resolve()
     model = next((f.value for f in fields if f.key == "model"), None)
-    results = published_results(rules, model)
+    results = published(rules, model)
 
     claims: list[tuple[str, Candidate]] = []
     for s in rules.sentences:
@@ -928,6 +886,35 @@ def extract(parsed: dict[str, Any]) -> Extraction:
     return Extraction(title, authors, year, abstract, sections, fields, results, claims, warnings)
 
 
+_AFFILIATION = re.compile(
+    r"universit|institut|department|school|college|laborator|\blabs?\b|research\b|\binc\b|\bltd\b|google|"
+    r"microsoft|facebook|academy|hospital|science|engineering|technolog|corporation|cent(?:er|re)\b|\b(?:USA|UK|China|India|Germany|France|Japan|Canada|Korea|Israel|Finland|Italy|Spain|Switzerland|Singapore|Australia|Netherlands|Sweden|Taiwan|"
+    r"Beijing|Shanghai|London|Paris|Toronto|New York|California|Stony Brook)\b",
+    re.I,
+)
+_NAME = r"[A-ZÀ-Þ][\w'’.´`¨-]*(?:\s+(?:(?:van|von|de|der|den|di|da|la|le|el|al|bin)\s+)*[A-ZÀ-Þ][\w'’.´`¨-]*){1,3}"
+
+
+def _authors(lines: list[dict[str, Any]]) -> list[str]:
+    """Names between the title and the abstract. Addresses and institutions are left out."""
+    names: list[str] = []
+    for ln in lines:
+        if re.match(r"\s*(?:abstract|editors?:|1\.? introduction|keywords)", ln["text"], re.I):
+            break
+        for cell in ln.get("cells") or [ln["text"]]:
+            cell = re.sub(r"\S*@\S*|https?://\S+", " ", cell)
+            cell = re.sub(r"[\d*†‡§¶∗^{}]+", " ", cell)
+            for part in re.split(r",|;|\band\b|&|\s{3,}", cell):
+                name = " ".join(part.split()).strip(" .")
+                if _AFFILIATION.search(name) or len(name) > 45:
+                    continue
+                if re.fullmatch(_NAME, name) and not name.isupper() and name not in names:
+                    names.append(name)
+                elif re.fullmatch(r"[A-Z][a-z]+(?: [A-Z]\.)?(?:\s+[A-Z][A-Z]+)+", name):
+                    names.append(name.title())
+    return names[:60]
+
+
 def _front_matter(parsed: dict[str, Any]) -> tuple[str, list[str], int | None]:
     first = parsed["pages"][0]["lines"][:40]
     upper = [
@@ -944,21 +931,10 @@ def _front_matter(parsed: dict[str, Any]) -> tuple[str, list[str], int | None]:
             if i == run[-1] + 1 and len(run) < 4:
                 run.append(i)
         title = " ".join(upper[i]["text"] for i in run)
-        for ln in upper[run[-1] + 1 : run[-1] + 4]:
-            text = ", ".join(ln.get("cells") or [ln["text"]])
-            text = re.sub(r"[\d*†‡§¶∗]+", "", text).strip(" ,")
-            if re.search(
-                r"@|abstract|universit|institute|department|laborator|research\b|\binc\b",
-                text,
-                re.I,
-            ):
-                break
-            names = [n.strip() for n in re.split(r",| and |&", text) if n.strip()]
-            if names and all(re.fullmatch(r"(?:[A-ZÀ-Þ][\w'’.-]*\s*){2,5}", n) for n in names):
-                authors += names
+        authors = _authors(upper[run[-1] + 1 : run[-1] + 26])
     blob = " ".join(ln["text"] for ln in parsed["pages"][0]["lines"])
     stated = re.search(
-        r"(?:©|\(c\)|Published|Preprint|Proceedings|arXiv)[^.]{0,60}?\b((?:19|20)\d{2})\b",
+        r"(?:©|\(c\)|Published|Preprint|Proceedings|Conference|PMLR|arXiv).{0,160}?\b((?:19|20)\d{2})\b(?!\s*[-–]\s*\d)",
         blob,
         re.I,
     )

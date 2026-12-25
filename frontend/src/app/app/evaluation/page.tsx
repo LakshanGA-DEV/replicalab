@@ -20,12 +20,32 @@ function ExtractionResult({ all }: { all: B[] }) {
   const r = b.results as unknown as Extraction;
   const errors = b.errors as { document: string; field: string; kind: string; expected: unknown; found: unknown }[];
   return (
-    <Panel title="Reading methodology from papers" note={`${b.examples} documents, ${words(b.split).toLowerCase()} set, ${b.subject} ${b.subject_version}, ${when(b.created_at)}`} action={<Select aria-label="Evaluation" className="!h-8 !w-auto" value={b.id} onChange={(e) => setId(e.target.value)}>{all.map((x) => <option key={x.id} value={x.id}>{words(x.split)}, {when(x.created_at)}</option>)}</Select>}>
+    <Panel title="Reading methodology from test documents" note={`${b.examples} documents, ${words(b.split).toLowerCase()} set, ${b.subject} ${b.subject_version}, ${when(b.created_at)}`} action={<Select aria-label="Evaluation" className="!h-8 !w-auto" value={b.id} onChange={(e) => setId(e.target.value)}>{all.map((x) => <option key={x.id} value={x.id}>{words(x.split)}, {when(x.created_at)}</option>)}</Select>}>
       <dl className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">{([["Precision", r.overall.precision, "Of the values found, how many are right"], ["Recall", r.overall.recall, "Of the values in the text, how many were found"], ["F1", r.overall.f1, "Both combined"], ["Numbers exactly right", r.numeric_accuracy, `${r.numeric_values} numbers`]] as const).map(([k, v, hint]) => <div key={k}><dt className="text-[0.8125rem] text-slate">{k}</dt><dd className="tnum font-display text-2xl font-semibold">{percent(v, 1)}</dd><dd className="text-xs text-slate">{hint}</dd></div>)}</dl>
       <Bars title="F1 for each kind of value" rows={Object.entries(r.groups).map(([k, g]) => ({ label: words(k), value: g.f1, hint: `${g.found} of ${g.expected} found` }))} format={(n) => percent(n, 1)} />
       <div className="mt-5"><Facts columns={2} items={[["Quotes found word for word in the document", `${percent(r.quotes_in_document, 0)} of ${r.quotes}`], ["Titles correct", r.titles_correct], ["Contradictions recognised", r.conflicts_recognised]]} /></div>
       {errors.length ? <div className="-mx-5 mt-4"><Table label="Every error" head={["Document", "Field", "Error", "Expected", "Found"]}>{errors.map((e, i) => <tr key={i}><td className="font-mono text-xs">{e.document}</td><td>{e.field}</td><td>{words(e.kind)}</td><td>{value(e.expected)}</td><td>{value(e.found)}</td></tr>)}</Table></div> : null}
       <Limits list={b.limitations as string[]} />
+    </Panel>
+  );
+}
+type Papers = { overall: Score; first_run: Score; labels_right: string; settings: Record<string, number> };
+const sets: Record<string, string> = { "held-out": "First sample", fresh: "Second sample" };
+
+/** Two random samples of real publications. The first run on each is the fair score, so it is shown first. */
+function PaperResults({ all }: { all: B[] }) {
+  const latest = ["held-out", "fresh"].flatMap((split) => all.find((b) => b.split === split) ?? []);
+  const errors = latest.flatMap((b) => b.errors as { document: string; field: string; kind: string; expected: unknown; found: unknown }[]);
+  const result = (b: B) => b.results as unknown as Papers;
+  const total = latest.reduce((n, b) => n + b.examples, 0);
+  return (
+    <Panel title="Reading results tables of published papers" note={`${total} randomly drawn machine learning papers, ${latest[0]!.subject} ${latest[0]!.subject_version}, ${when(latest[0]!.created_at)}`}>
+      <p className="mb-4 max-w-[68ch] text-mist">For a paper nobody has looked at, expect the numbers of the first run. Precision says how many of the values found are right, recall how many of the printed values were found.</p>
+      <div className="-mx-5"><Table label="Published papers" head={["Papers", { text: "Values", right: true }, { text: "Precision, first run", right: true }, { text: "Recall, first run", right: true }, { text: "Precision now", right: true }, { text: "Recall now", right: true }, { text: "Method and dataset right", right: true }]}>
+        {latest.map((b) => { const r = result(b); return <tr key={b.id}><td className="font-medium">{sets[b.split] ?? b.split}, {b.examples} papers</td><Num>{r.overall.expected}</Num><Num className="text-orange">{percent(r.first_run.precision, 0)}</Num><Num className="text-orange">{percent(r.first_run.recall, 0)}</Num><Num>{percent(r.overall.precision, 0)}</Num><Num>{percent(r.overall.recall, 0)}</Num><Num>{r.labels_right}</Num></tr>; })}
+      </Table></div>
+      {errors.length ? <details className="mt-4"><summary className="text-[0.8125rem] text-mist hover:text-ink">{errors.length} remaining errors</summary><div className="-mx-5 mt-2"><Table label="Errors in published papers" head={["Paper", "Where", "Error", "Expected", "Found"]}>{errors.map((e, i) => <tr key={i}><td className="font-mono text-xs">{e.document}</td><td>{words(e.field)}</td><td>{words(e.kind)}</td><td>{value(e.expected)}</td><td>{value(e.found)}</td></tr>)}</Table></div></details> : null}
+      <Limits list={latest[0]!.limitations as string[]} />
     </Panel>
   );
 }
@@ -38,11 +58,13 @@ export default function Evaluation() {
       <PageHeader title="Evaluation lab" note="How well ReplicaLab itself works. Only measured results are shown, with their limits." />
       <Load query={query} rows={8}>{(d) => {
         const extraction = d.benchmarks.filter((b) => b.benchmark === "Methodology extraction");
+        const published = d.benchmarks.filter((b) => b.benchmark === "Published papers");
         const decisions = d.benchmarks.find((b) => b.benchmark === "Reproduction decisions");
         const r = decisions?.results as unknown as Decisions | undefined;
         return (
           <div className="space-y-5">
             {!d.benchmarks.length ? <div className="panel"><Empty icon={ShieldCheck} title="Nothing has been measured on this installation">Run <code className="font-mono text-ink">make evaluate</code> in the project folder.</Empty></div> : null}
+            {published.length ? <PaperResults all={published} /> : null}
             {extraction.length ? <ExtractionResult all={extraction} /> : null}
             {decisions && r ? (
               <Panel title="Deciding correctly" note={`${r.correct} of ${r.scenarios.length} controlled scenarios decided as expected, engine ${decisions.subject_version}`}>

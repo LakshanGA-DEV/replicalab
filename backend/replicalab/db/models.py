@@ -280,7 +280,7 @@ class MethodologyField(Base):
     evidence_id: Mapped[str | None] = mapped_column(
         ForeignKey("evidence_references.id", ondelete="SET NULL")
     )
-    evidence: Mapped[EvidenceReference | None] = relationship()
+    evidence: Mapped[EvidenceReference | None] = relationship(lazy="selectin")
 
 
 class PublishedResult(Base):
@@ -293,7 +293,7 @@ class PublishedResult(Base):
     value: Mapped[float]
     reported_text: Mapped[str] = mapped_column(String(80))
     spread: Mapped[float | None]
-    spread_kind: Mapped[str] = mapped_column(String(20), default="")
+    spread_kind: Mapped[str] = mapped_column(String(40), default="")
     model: Mapped[str] = mapped_column(Text, default="")
     dataset: Mapped[str] = mapped_column(Text, default="")
     split: Mapped[str] = mapped_column(String(30), default="")
@@ -303,7 +303,7 @@ class PublishedResult(Base):
     evidence_id: Mapped[str | None] = mapped_column(
         ForeignKey("evidence_references.id", ondelete="SET NULL")
     )
-    evidence: Mapped[EvidenceReference | None] = relationship()
+    evidence: Mapped[EvidenceReference | None] = relationship(lazy="selectin")
 
 
 # --- Artifacts ------------------------------------------------------------------------

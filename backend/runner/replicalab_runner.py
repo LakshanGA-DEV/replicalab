@@ -79,10 +79,23 @@ def as_label(value: Any) -> str:
     return str(value)
 
 
+# The same rules as in the platform: "None" can be a class, but in a column of numbers it is missing.
+MISSING = ("", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN",
+           "<NA>", "N/A", "NA", "NULL", "NaN", "n/a", "nan", "null")  # fmt: skip
+
+
 def load(config: dict[str, Any]):
     import pandas as pd
 
-    frame = pd.read_csv(INPUT / "data.csv", sep=config.get("separator", ","))
+    frame = pd.read_csv(INPUT / "data.csv", sep=config.get("separator", ","), keep_default_na=False,
+                        na_values=list(MISSING))  # fmt: skip
+    for c in frame.columns:
+        if pd.api.types.is_numeric_dtype(frame[c]) or not (frame[c] == "None").any():
+            continue
+        rest = frame[c].where(frame[c] != "None")
+        numbers = pd.to_numeric(rest, errors="coerce")
+        if rest.notna().any() and numbers.notna().sum() == rest.notna().sum():
+            frame[c] = numbers
     frame.columns = [str(c).strip() for c in frame.columns]
     target = config["target"]
     before = len(frame)
@@ -352,6 +365,7 @@ def reported_scores(config, y_true, y_pred, scores, classes):
         out["r2"] = m.r2_score(y_true, y_pred)
         return {k: float(v) for k, v in out.items()}
     out["accuracy"] = m.accuracy_score(y_true, y_pred)
+    out["error_rate"] = m.zero_one_loss(y_true, y_pred)
     out["balanced_accuracy"] = m.balanced_accuracy_score(y_true, y_pred)
     out["mcc"] = m.matthews_corrcoef(y_true, y_pred)
     averages = ["macro", "micro", "weighted"] + (["binary"] if len(classes) == 2 else [])

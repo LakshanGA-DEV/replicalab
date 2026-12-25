@@ -46,6 +46,11 @@ def p_value(p: float | None) -> str:
     return "< 0.001" if p < 0.001 else f"{p:.3f}"
 
 
+def _tolerance(margin: float, is_fraction: bool, mode: str) -> str:
+    size = f"{margin * 100:.2f} pp" if is_fraction else f"{margin:.4g}"
+    return f"{size} worse at most" if mode == "non_inferior" else f"±{size}"
+
+
 def build(db: Session, v: VerificationResult, version: int) -> dict[str, Any]:
     from sqlalchemy import select
 
@@ -70,6 +75,8 @@ def build(db: Session, v: VerificationResult, version: int) -> dict[str, Any]:
         ci = s.get("ci")
         comparisons.append({
             "label": c["label"], "required": c["required"], "state": c["state"],
+            # Which row of the paper the published number is taken from.
+            "row": ", ".join(x for x in (c.get("published_model"), c.get("published_dataset")) if x),
             "reason": c["reason"], "published": number(c["published"], f),
             "reproduced": number(c.get("reproduced"), f), "runs": s.get("n", 0),
             "std": number(s.get("std"), f) if s.get("std") is not None else "—",
@@ -78,7 +85,7 @@ def build(db: Session, v: VerificationResult, version: int) -> dict[str, Any]:
             if c.get("difference") is not None else "—",
             "relative": f"{c['relative_difference_percent']:.2f}%"
             if c.get("relative_difference_percent") is not None else "—",
-            "tolerance": (f"±{c['margin'] * 100:.2f} pp" if f else f"±{c['margin']:.4g}")
+            "tolerance": _tolerance(c["margin"], f, c["mode"])
             if c.get("margin") is not None else "—",
             "p": p_value(t.get("p_adjusted", t.get("p_value"))),
             "test_note": t.get("reason", ""), "tost": p_value(eq.get("p_value")),

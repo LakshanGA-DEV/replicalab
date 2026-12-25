@@ -226,3 +226,58 @@ def test_settings_from_config_files_arguments_and_notebooks():
         ("numpy", "==1.26"),
         ("scipy", ">=1"),
     ]
+
+
+def test_none_can_be_a_class_and_stays_one(tmp_path):
+    """pandas reads "None" as missing. In a column of labels that would drop a whole class."""
+    f = tmp_path / "sleep.csv"
+    labels = ["None", "Insomnia", "None", "Apnea"] * 10
+    f.write_text(
+        "age,weight,disorder\n"
+        + "".join(f"{i},{'None' if i == 3 else 60 + i},{x}\n" for i, x in enumerate(labels))
+    )
+    frame = ds.load(f, "sleep.csv")
+    assert frame["disorder"].value_counts().to_dict() == {"None": 20, "Insomnia": 10, "Apnea": 10}
+    # Between numbers it can only mean that the value is missing.
+    assert frame["weight"].isna().sum() == 1 and frame["weight"].dtype == float
+    a = ds.analyze(frame, "disorder")
+    assert a["class_count"] == 3
+
+
+def test_platform_and_runner_read_files_alike(tmp_path, monkeypatch):
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("runner", Path("runner/replicalab_runner.py"))
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    assert runner.MISSING == ds.MISSING
+    monkeypatch.setattr(runner, "INPUT", tmp_path)
+    (tmp_path / "data.csv").write_text("a;b;y\n1;None;None\n2;3.5;x\nNA;4;None\n;5;NA\n")
+    config = {"target": "y", "separator": ";", "task": "classification", "drop_columns": [],
+              "preprocessing": {"missing": "none"},
+              "split": {"split_column": "", "group_column": "", "time_column": ""}}  # fmt: skip
+    frame, x, y, dropped = runner.load(config)
+    mine = ds.load(tmp_path / "data.csv", "data.csv")
+    pd.testing.assert_frame_equal(
+        frame.reset_index(drop=True), mine[mine["y"].notna()].reset_index(drop=True)
+    )
+    assert y.tolist() == ["None", "x", "None"] and dropped == 1 and list(x.columns) == ["a", "b"]
+
+
+@pytest.mark.parametrize(("head", "name", "expected"), [
+    (b"a,b\n1,2", "x.csv", ","), (b"a;b\n1;2", "x.csv", ";"), (b"a\tb\n", "x.csv", "\t"), (b"a,b\n", "x.tsv", "\t"),
+    (b'\xef\xbb\xbf"fixed; acidity",b\n', "x.csv", ","), (b"", "x.csv", ","),
+])  # fmt: skip
+def test_separator(head, name, expected):
+    assert ds.separator(head, name) == expected
+
+
+def test_unreadable_tables_say_what_to_do(tmp_path):
+    f = tmp_path / "t.csv"
+    f.write_bytes("name;y\nJosé;1\nAna;0\n".encode("latin-1"))
+    with pytest.raises(Invalid, match="UTF-8"):
+        ds.load(f, "t.csv")
+    f.write_text("x;y\n1,5;a\n2,5;b\n")
+    with pytest.raises(Invalid, match="decimal comma"):
+        ds.load(f, "t.csv")

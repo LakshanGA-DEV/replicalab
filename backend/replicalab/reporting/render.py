@@ -198,7 +198,7 @@ def pdf(r: dict[str, Any]) -> bytes:
                          "interval. Open dots: single runs. Shaded: tolerance. Each metric has its own axis, which "
                          "does not start at zero.", small)]  # fmt: skip
     s.append(table(["Metric", "Published", "Reproduced", "Difference", "Relative", "Tolerance", "SD", "Interval", "Decision"],
-                   [[c["label"], c["published"], c["reproduced"], c["difference"], c["relative"], c["tolerance"],
+                   [[f"{c['label']} ({c['row']})" if c["row"] else c["label"], c["published"], c["reproduced"], c["difference"], c["relative"], c["tolerance"],
                      c["std"], c["ci"], state(c["state"])] for c in r["comparisons"]],
                    [0.13, 0.1, 0.11, 0.11, 0.09, 0.11, 0.08, 0.15, 0.12]))  # fmt: skip
     s += [Spacer(1, 4), P("Difference is reproduced minus published, in percentage points (pp) for shares. Relative is "

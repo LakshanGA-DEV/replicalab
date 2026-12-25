@@ -15,6 +15,7 @@ from typing import Any
 import pandas as pd
 
 _TOLERANCE = 1e-9
+_REGRESSION = {"mse", "rmse", "mae", "r2"}
 
 
 @dataclass
@@ -33,7 +34,7 @@ class AuditInput:
     limitations: list[str]
     published: list[dict[str, Any]]
     evidence_checks: list[dict[str, Any]]  # key, quoted, found
-    cross_validation: bool = False
+    task: str = "classification"
 
 
 @dataclass
@@ -48,12 +49,14 @@ def _score(
 ) -> float:
     from sklearn import metrics as m
 
-    if metric in {"mse", "rmse", "mae", "r2"}:
+    if metric in _REGRESSION:
         y, p = y.astype(float), p.astype(float)
         table = {"mse": m.mean_squared_error, "mae": m.mean_absolute_error, "r2": m.r2_score}
         return float(
             math.sqrt(m.mean_squared_error(y, p)) if metric == "rmse" else table[metric](y, p)
         )
+    if metric == "error_rate":
+        return float(m.zero_one_loss(y, p))
     if metric in {"accuracy", "balanced_accuracy", "mcc"}:
         fn = {"accuracy": m.accuracy_score, "balanced_accuracy": m.balanced_accuracy_score,
               "mcc": m.matthews_corrcoef}[metric]  # fmt: skip
@@ -74,10 +77,19 @@ def _score(
     return float(fn(y, p, average=average, zero_division=0, **extra))
 
 
-def recompute(run: dict[str, Any], metric: str, positive: str | None) -> float | None:
-    if not run["predictions"]:
+def recompute(
+    run: dict[str, Any], metric: str, positive: str | None, task: str = "classification"
+) -> float | None:
+    # Accuracy of predicted prices would be a number too, but it means nothing.
+    if not run["predictions"] or (metric in _REGRESSION) != (task == "regression"):
         return None
-    frame = pd.read_csv(io.BytesIO(run["predictions"]), dtype={"y_true": str, "y_pred": str})
+    frame = pd.read_csv(
+        io.BytesIO(run["predictions"]),
+        dtype={"y_true": str, "y_pred": str},
+        keep_default_na=False,
+        na_values=["", "nan", "NaN"],
+    )  # A class can be called "None" or "NA".
+
     columns = [c for c in frame.columns if c.startswith("score_")]
     classes = run["classes"] or sorted(set(frame["y_true"]) | set(frame["y_pred"]))
     values = []
@@ -129,7 +141,7 @@ def audit(a: AuditInput) -> AuditReport:
         for r in completed:
             stored = (r["metrics"].get(metric) or {}).get("value")
             try:
-                own = recompute(r, metric, a.positive_label)
+                own = recompute(r, metric, a.positive_label, a.task)
             except (ValueError, KeyError):
                 own = None
             if own is None:

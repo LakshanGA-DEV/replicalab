@@ -1,4 +1,4 @@
-# Release report, version 1.0.0
+# Release report, version 1.1.0
 
 1. **Capabilities.** Papers, methodology with evidence, data and code inspection, graph, plans,
    isolated experiments, verification, second check, reports, teams.
@@ -6,8 +6,9 @@
    command line and in a browser. Details: [end-to-end validation](REPLICALAB_END_TO_END_VALIDATION.md).
 3. **Scientific reliability.** Calculations agree with scikit-learn, statsmodels and SciPy. Eight of
    eight controlled experiments got the right decision. No published paper was reproduced yet.
-4. **Automatic extraction.** F1 0.977 on held-out synthetic documents, 0.969 in the first run. On real
-   papers it is a first draft. Not measured there.
+4. **Automatic extraction.** On 8 published papers it had never seen, 94% of the extracted table values
+   were right and 42% of the printed ones were found. F1 0.977 on held-out synthetic documents. Details:
+   [evaluation](AI_EVALUATION_FRAMEWORK.md).
 5. **Interface.** 31 pages, two themes, three sizes, no violation found by axe-core. No test with
    people and no screen reader.
 6. **Security.** Attacks in the threat model were tried and stopped. Remaining risks are listed there.

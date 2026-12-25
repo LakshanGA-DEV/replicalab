@@ -205,6 +205,7 @@ def revise(
     m = papers.revise(
         db, base, user, changes=[c.model_dump() for c in body.changes], note=body.note,
         results=[r.model_dump() for r in body.results] if body.results is not None else None,
+        targets=body.targets,
     )  # fmt: skip
     db.commit()
     verification.audit_methodology(db, m)

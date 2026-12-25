@@ -28,7 +28,7 @@ Development installation with SQLite, one worker, Docker sandbox. Command: `make
 |---|---:|
 | One paper of 2 pages until it can be reviewed, including up to 1 s of waiting for the worker | 1.3 s |
 | 9 papers sent at the same moment, all finished | 9.0 s |
-| Real papers with 8 to 15 pages, reading only (three examples) | 1.5 to 2.6 s |
+| 32 published papers, complete import with storage and check | 0.9 to 10.1 s, median 2.3 s |
 | Upload and analysis of a table with 40 MB and 563,387 rows, through the web server | 9.2 s |
 | Draft of a plan | 11 ms |
 | Approval | 18 ms |

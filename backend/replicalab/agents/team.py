@@ -63,13 +63,16 @@ def _audit_methodology(task: MethodologyTask, tools: Tools) -> MethodologyAudit:
         elif x["state"] == "MISSING" and x["affects_run"]:
             issue("warning", key, f"{x['label']} is missing and affects the experiment.")
     by_metric: dict[str, set[float]] = {}
+    remarked: set[tuple[str, str]] = set()
     for r in m["results"]:
         spec = tools("metric_range", r["metric"])
         if (spec and not (spec[0] is None or r["value"] >= spec[0])) or (
             spec and not (spec[1] is None or r["value"] <= spec[1])
         ):  # fmt: skip
             issue("error", r["metric"], f"{r['value']} is outside the possible range.")
-        if r["ambiguity"]:
+        # One remark for a metric, not one for each of its many rows.
+        if r["ambiguity"] and (r["metric"], r["ambiguity"]) not in remarked:
+            remarked.add((r["metric"], r["ambiguity"]))
             issue("warning", r["metric"], r["ambiguity"])
         if r["is_primary"]:
             by_metric.setdefault(r["metric"], set()).add(r["value"])
@@ -77,7 +80,11 @@ def _audit_methodology(task: MethodologyTask, tools: Tools) -> MethodologyAudit:
         if len(values) > 1:
             issue("warning", metric, f"Several main values are reported: {sorted(values)}.")
     if m["results"] and not by_metric:
-        issue("warning", "results", "Mark which published results belong to the main model.")
+        issue(
+            "warning",
+            "results",
+            "Choose the published results that the experiment should reproduce.",
+        )
     if not m["results"]:
         issue("error", "results", "Without a published value there is nothing to verify against.")
     quotes = m["quotes"]
@@ -193,13 +200,13 @@ def _audit(task: AuditTask, tools: Tools) -> AuditConclusion:
 RESEARCH_ANALYST = Agent(
     "research_analyst", "Research Analyst",
     "Reads the paper and writes a structured specification with evidence for every value.",
-    "1.0.0", PaperTask, ResearchSpecification, frozenset({"extract_paper"}), _analyse,
+    "1.1.0", PaperTask, ResearchSpecification, frozenset({"extract_paper"}), _analyse,
     ("The PDF cannot be read.", "The source is unavailable."), max_attempts=2,
 )  # fmt: skip
 METHODOLOGY_AUDITOR = Agent(
     "methodology_auditor", "Methodology Auditor",
     "Checks the specification for contradictions, gaps and quotes that are not in the paper.",
-    "1.0.0", MethodologyTask, MethodologyAudit, frozenset({"read_methodology", "metric_range"}),
+    "1.1.0", MethodologyTask, MethodologyAudit, frozenset({"read_methodology", "metric_range"}),
     _audit_methodology, ("The methodology does not exist.",),
 )  # fmt: skip
 REPOSITORY_INSPECTOR = Agent(
@@ -211,13 +218,13 @@ REPOSITORY_INSPECTOR = Agent(
 DATASET_ANALYST = Agent(
     "dataset_analyst", "Dataset Analyst",
     "Profiles the data, looks for leakage and checks that it fits the paper.",
-    "1.0.0", DatasetTask, DatasetReport, frozenset({"read_dataset"}), _analyse_dataset,
+    "1.1.0", DatasetTask, DatasetReport, frozenset({"read_dataset"}), _analyse_dataset,
     ("The table cannot be read.",),
 )  # fmt: skip
 EXPERIMENT_PLANNER = Agent(
     "experiment_planner", "Experiment Planner",
     "Turns the specification into a runnable configuration. It cannot approve or start it.",
-    "1.0.0", PlanTask, ExperimentDraft, frozenset({"draft_experiment"}), _plan,
+    "1.1.0", PlanTask, ExperimentDraft, frozenset({"draft_experiment"}), _plan,
     ("The configuration is not valid.",),
 )  # fmt: skip
 EXECUTION_CONTROLLER = Agent(
@@ -229,13 +236,13 @@ EXECUTION_CONTROLLER = Agent(
 VERIFICATION_ANALYST = Agent(
     "verification_analyst", "Verification Analyst",
     "Compares published and reproduced metrics under the locked protocol.",
-    "1.0.0", VerificationTask, VerificationAnalysis, frozenset({"compute_verification"}), _verify,
+    "1.1.0", VerificationTask, VerificationAnalysis, frozenset({"compute_verification"}), _verify,
     ("The experiment has not finished.", "The protocol is not locked."),
 )  # fmt: skip
 INDEPENDENT_AUDITOR = Agent(
     "independent_auditor", "Independent Auditor",
     "Recomputes everything from stored files with other code and challenges weak conclusions.",
-    "1.0.0", AuditTask, AuditConclusion, frozenset({"audit_from_stored_files"}), _audit,
+    "1.1.0", AuditTask, AuditConclusion, frozenset({"audit_from_stored_files"}), _audit,
     ("Stored files are missing.",),
 )  # fmt: skip
 TEAM: list[Agent[Any, Any]] = [

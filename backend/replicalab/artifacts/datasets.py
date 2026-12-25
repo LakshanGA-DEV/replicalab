@@ -15,13 +15,49 @@ import pandas as pd
 from replicalab.core.errors import Invalid
 from replicalab.verification.metrics import MetricUndefined, _auc
 
-ANALYZER = "dataset-analyst/1"
+ANALYZER = "dataset-analyst/2"
 MAX_COLUMNS = 2000
 _ID_NAME = re.compile(
     r"(?:^|_|\b)(?:id|uuid|patient|subject|user|customer|person|group|session|device)(?:$|_|\b)",
     re.I,
 )
 _TARGET_NAMES = ("target", "label", "class", "outcome", "y", "diagnosis", "response")
+
+
+# What an empty cell can look like. pandas also counts "None", but that is often a class of its own,
+# such as "no sleep disorder". The runner reads files in exactly the same way.
+MISSING = ("", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN",
+           "<NA>", "N/A", "NA", "NULL", "NaN", "n/a", "nan", "null")  # fmt: skip
+
+
+def separator(head: bytes, filename: str) -> str:
+    """Comma, tab or semicolon, decided by the first line."""
+    if ".tsv" in filename.lower():
+        return "\t"
+    first = head.decode("utf-8", errors="replace").lstrip("\ufeff").splitlines()[:1]
+    line = re.sub(r'"[^"]*"', "", first[0]) if first else ""
+    return next((s for s in (",", ";", "\t") if s in line), ",")
+
+
+def separator_of(path: Path, filename: str) -> str:
+    with path.open("rb") as f:
+        head = f.read(200_000)
+    if head[:2] == b"\x1f\x8b":
+        with gzip.open(path) as z:
+            head = z.read(200_000)
+    return separator(head, filename)
+
+
+def none_to_missing(frame: pd.DataFrame) -> pd.DataFrame:
+    """In a column of numbers "None" can only mean that the value is missing."""
+    for c in frame.columns:
+        if pd.api.types.is_numeric_dtype(frame[c]) or not (frame[c] == "None").any():
+            continue
+        rest = frame[c].where(frame[c] != "None")
+        numbers = pd.to_numeric(rest, errors="coerce")
+        if rest.notna().any() and numbers.notna().sum() == rest.notna().sum():
+            frame[c] = numbers
+    return frame
 
 
 def load(path: Path, filename: str = "") -> pd.DataFrame:
@@ -33,13 +69,28 @@ def load(path: Path, filename: str = "") -> pd.DataFrame:
             raise Invalid("The unpacked file is larger than 500 MB.")
     if b"\x00" in raw[:4096]:
         raise Invalid("This is not a text table. Upload a CSV or TSV file.", code="not_tabular")
-    sep = "\t" if ".tsv" in filename.lower() else ","
+    sep = separator(raw[:200_000], filename)
     try:
-        frame = pd.read_csv(io.BytesIO(raw), sep=sep)
-    except (ValueError, UnicodeDecodeError, pd.errors.ParserError) as exc:
+        frame = none_to_missing(
+            pd.read_csv(io.BytesIO(raw), sep=sep, keep_default_na=False, na_values=list(MISSING))
+        )
+    except UnicodeDecodeError as exc:
+        raise Invalid(
+            "The table is not saved as UTF-8. Save it again with this encoding and upload it.",
+            code="not_utf8",
+        ) from exc
+    except (ValueError, pd.errors.ParserError) as exc:
         raise Invalid(f"The table could not be read: {str(exc)[:200]}", code="not_tabular") from exc
     if frame.shape[1] < 2 or frame.shape[0] < 2:
         raise Invalid("The table needs at least two columns and two rows.", code="not_tabular")
+    if sep == ";" and any(
+        frame[c].dropna().astype(str).head(200).str.fullmatch(r"-?\d+,\d+").mean() > 0.9
+        for c in frame.columns if not pd.api.types.is_numeric_dtype(frame[c])
+    ):  # fmt: skip
+        raise Invalid(
+            "The numbers use a decimal comma. Save the table with decimal points and upload it again.",
+            code="decimal_comma",
+        )
     if frame.shape[1] > MAX_COLUMNS:
         raise Invalid(f"The table has more than {MAX_COLUMNS} columns.", code="too_wide")
     frame.columns = [str(c).strip() for c in frame.columns]

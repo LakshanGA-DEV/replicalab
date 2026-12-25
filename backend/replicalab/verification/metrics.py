@@ -190,6 +190,8 @@ _AVERAGES = {
 }
 _specs = [
     _c("accuracy", "Accuracy", "Share of predictions that are correct.", "correct / n"),
+    _c("error_rate", "Error rate", "Share of predictions that are wrong.", "wrong / n",
+       direction="lower"),
     _c("balanced_accuracy", "Balanced accuracy", "Mean recall over classes.", "mean(recall_c)",
        "unweighted mean over classes"),
     *(
@@ -277,10 +279,11 @@ def compute(
             raise MetricUndefined("The evaluation split has classes the model never saw.")
         fn = {"roc_auc": roc_auc, "pr_auc": average_precision, "log_loss": log_loss}[metric]
         value = fn(y_true, scores, classes, positive)
-    elif metric in {"accuracy", "balanced_accuracy", "mcc"}:
-        value = {"accuracy": accuracy, "balanced_accuracy": balanced_accuracy, "mcc": mcc}[metric](
-            y_true, y_pred
-        )
+    elif metric in {"accuracy", "error_rate", "balanced_accuracy", "mcc"}:
+        value = {
+            "accuracy": accuracy, "balanced_accuracy": balanced_accuracy, "mcc": mcc,
+            "error_rate": lambda a, b: float(np.mean(a != b)),
+        }[metric](y_true, y_pred)  # fmt: skip
     else:
         base, average = metric.rsplit("_", 1)
         if average == "binary" and positive is None:

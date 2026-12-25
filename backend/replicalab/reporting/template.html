@@ -50,7 +50,7 @@ svg{max-width:100%;height:auto}
 {{ chart|safe }}
 <div class="wrap"><table>
 <thead><tr><th>Metric</th><th class="n">Published</th><th class="n">Reproduced</th><th class="n">Difference</th><th class="n">Relative</th><th class="n">Tolerance</th><th class="n">SD</th><th>95% interval of the mean</th><th>Decision</th></tr></thead>
-<tbody>{% for c in r.comparisons %}<tr><td>{{ c.label }}{% if not c.required %} <span class="meta">(informative)</span>{% endif %}</td><td class="n">{{ c.published }}</td><td class="n">{{ c.reproduced }}</td><td class="n">{{ c.difference }}</td><td class="n">{{ c.relative }}</td><td class="n">{{ c.tolerance }}</td><td class="n">{{ c.std }}</td><td>{{ c.ci }}</td><td class="{{ c.state }}">{{ words[c.state] }}</td></tr>{% endfor %}</tbody></table></div>
+<tbody>{% for c in r.comparisons %}<tr><td>{{ c.label }}{% if c.row %}<br><span class="meta">{{ c.row }}</span>{% endif %}{% if not c.required %} <span class="meta">(informative)</span>{% endif %}</td><td class="n">{{ c.published }}</td><td class="n">{{ c.reproduced }}</td><td class="n">{{ c.difference }}</td><td class="n">{{ c.relative }}</td><td class="n">{{ c.tolerance }}</td><td class="n">{{ c.std }}</td><td>{{ c.ci }}</td><td class="{{ c.state }}">{{ words[c.state] }}</td></tr>{% endfor %}</tbody></table></div>
 <p class="meta">Difference is reproduced minus published, in percentage points (pp) for shares. Relative is |reproduced − published| ÷ |published| × 100.</p>
 <h3>Statistical tests</h3>
 <div class="wrap"><table><thead><tr><th>Metric</th><th class="n">Runs</th><th class="n">p, difference</th><th class="n">p, equivalence</th><th class="n">Gap in SD</th><th>Note</th></tr></thead>

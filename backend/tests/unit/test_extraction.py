@@ -293,3 +293,34 @@ def test_only_settings_the_experiment_needs_are_reported_as_missing():
     assert affects_run("learning_rate", {"model": "gradient_boosting"})
     assert not affects_run("test_fraction", {"cross_validation": 5})
     assert affects_run("epochs", forest | {"epochs": 10})  # A stated value is never waved through.
+
+
+def test_words_split_at_a_line_end_still_match_their_quote():
+    """The stored quote is compared with the stored text later on, so both are joined alike."""
+    s = rules.Section("1 Methods", "section", 1, 1,
+                      "\n\f1\fWe implement everything in Py-\n\f1\fTorch and train on the CIFAR-\n\f1\f10 data with 50 epo-\n\f1\fchs.")  # fmt: skip
+    text = " ".join(rules.clean_text(s).split())
+    assert (
+        text == "We implement everything in PyTorch and train on the CIFAR-10 data with 50 epochs."
+    )
+    assert [x.text for x in rules.Rules([s]).sentences] == [text]
+
+
+@pytest.mark.parametrize(("sentence", "key", "expected"), [
+    ("We train for 50 epochs without regularization or early stopping.", "early_stopping", None),
+    ("All models are trained with early stopping based on the validation loss.", "early_stopping", "early stopping"),
+    ("The decay is sharper than in ResNet-50 features of the last layer.", "feature_count", None),
+    ("The images contain 7 spurious features such as rulers and hair.", "feature_count", None),
+    ("The dataset has 42 clinical covariates for each stay.", "feature_count", 42),
+    ("The agent was chosen for 26 of 40 time steps in this setting.", "sample_count", None),
+    ("The dataset consists of 2,594 images with masks.", "sample_count", 2594),
+    ("We stratify the many techniques by the stage they change.", "stratified", None),
+    ("We use stratified sampling to form the folds.", "stratified", True),
+    ("The target is the one-hot encoded representation of one of the classes.", "encoding", None),
+    ("Site type was one-hot encoded.", "encoding", "one-hot"),
+    ("The network is trained and optimized with SGD at a fixed rate.", "optimizer", "SGD"),
+])  # fmt: skip
+def test_sentences_from_real_papers(tmp_path, sentence, key, expected):
+    """Each negative example was read wrongly from a published paper (reworded here)."""
+    f = get(read(tmp_path, paper(sentence)), key)
+    assert (f.value if f else None) == expected

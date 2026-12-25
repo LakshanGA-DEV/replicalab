@@ -44,8 +44,8 @@ class Settings(BaseSettings):
     # built-in templates in a child process and exists for development without Docker.
     sandbox: Literal["docker", "process"] = "docker"
     docker_binary: str = "docker"
-    runner_image: str = "replicalab/runner-sklearn:1.0.0"
-    torch_runner_image: str = "replicalab/runner-torch:1.0.0"
+    runner_image: str = "replicalab/runner-sklearn:1.1.0"
+    torch_runner_image: str = "replicalab/runner-torch:1.1.0"
     worker_cpu: float = Field(default=2.0, gt=0)
     worker_memory_mb: int = Field(default=4096, ge=256)
     worker_concurrency: int = Field(default=1, ge=1, le=16)

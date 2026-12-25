@@ -25,7 +25,7 @@ GROUPS = {
 LIMITATIONS = [
     "The documents are synthetic and short. Their truth is known by construction.",
     "The same person wrote the documents and the rules, so the held-out set is not independent.",
-    "No real publication and no human-reviewed annotation is included.",
+    "Published papers are measured on their own, because they are much harder to read.",
     "Values shown only inside figures are not covered.",
 ]
 

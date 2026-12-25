@@ -390,3 +390,46 @@ def test_demo_project_starts_unapproved(client, work):
     assert [s["state"] for s in overview["steps"]] == ["done", "current", "done", "todo", "todo"]
     assert overview["paper"]["is_synthetic"] and overview["repository"]["mismatches"] == 1
     json.dumps(overview)
+
+
+def test_a_class_called_none_in_a_semicolon_file_survives_the_whole_way(lab):
+    """The class would vanish if any step read the word as a missing value."""
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    names = ["None", "Insomnia", "Apnea"]
+    y = rng.integers(0, 3, 240)
+    x = rng.normal(size=(240, 2)) + y[:, None]
+    rows = "".join(f"{a:.4f};{b:.4f};{names[k]}\n" for (a, b), k in zip(x, y, strict=True))
+    lab.paper()
+    lab.approve()
+    data = lab.dataset(("x1;x2;disorder\n" + rows).encode(), target="disorder", name="sleep.csv")
+    counts = {c["label"]: c["count"] for c in data["analysis"]["class_distribution"]}
+    assert counts == {n: int((y == k).sum()) for k, n in enumerate(names)}
+    done = lab.run(lab.experiment(data["id"], seeds=(0,), split={"test_fraction": 0.25}),
+                   lab.protocol(required_runs=1))  # fmt: skip
+    run = done["runs"][0]
+    assert run["state"] == "COMPLETED", run
+    values = {m["metric"]: m for m in run["metrics"]}
+    # Recomputed by the platform from the saved predictions, and equal to the runner's own number.
+    assert values["accuracy"]["n"] == 60 and values["accuracy"]["agrees"] is True
+    v = lab.ok("GET", "/verifications")[0]
+    assert v["audit_verdict"] == "CONFIRMED"
+
+
+def test_a_target_of_another_task_is_named_early_and_judged_fairly(lab):
+    """The paper reports accuracy, but the chosen column holds prices."""
+    rows = "".join(f"{i % 17},{i % 5},{(i % 17) * 2.5 + i / 100}\n" for i in range(120))
+    lab.paper()
+    lab.approve()
+    data = lab.dataset(("a,b,price\n" + rows).encode(), target="price", name="price.csv")
+    d = lab.ok("POST", "/experiments/draft", json={"dataset_version_id": data["id"]})
+    assert d["config"]["task"] == "regression"
+    assert any(g.startswith("The target Accuracy is a classification metric") for g in d["gaps"])
+    lab.run(lab.experiment(data["id"], seeds=(0,), split={"stratified": False},
+                           model={"name": "ridge", "parameters": {}}), lab.protocol(required_runs=1))  # fmt: skip
+    v = lab.ok("GET", "/verifications")[0]
+    assert v["outcome"] == "INCONCLUSIVE"
+    assert all("but the experiment is a regression" in c["reason"] for c in v["comparisons"])
+    # The second check agrees. Accuracy of predicted prices would be a number, but a meaningless one.
+    assert v["audit_verdict"] == "CONFIRMED", v["audit_findings"]

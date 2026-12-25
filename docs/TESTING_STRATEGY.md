@@ -4,7 +4,8 @@
 |---|---|---|
 | `make test` | All backend tests and the frontend unit tests | Docker and the sandbox image for the sandbox tests. Without them those tests are skipped and say so. |
 | `make test-postgres` | Integration tests on PostgreSQL | `TEST_DATABASE_URL` |
-| `make e2e` | A temporary installation in a real browser | Docker, Chromium |
+| `make e2e` | A temporary installation in a real browser. Stops when a port is already in use. | Docker, Chromium |
+| `make evaluate-papers` | Reading of 20 published papers | Internet, once |
 | `make lint` | Style, types, and whether the generated references are current | |
 | `make audit` | Known vulnerabilities in dependencies | Internet |
 | `make restore-drill` | Backup, restore and comparison | Running compose installation |
@@ -17,6 +18,7 @@
 - **Use the real thing.** Sandbox tests start real containers with hostile scripts. The queue tests use
   real transactions. The main workflow test runs the complete way from PDF to report.
 - **Break it on purpose.** Lost files, dead workers, wrong answers of providers, forged results.
+- **SQLite is as strict as PostgreSQL in the tests.** A text that is too long for its column fails there too.
 - **Answers of outside services are recorded**, so tests do not depend on them. That also means that a
   change at the service is not noticed by the tests.
 
@@ -25,12 +27,15 @@
 | Category | Where |
 |---|---|
 | PDF, extraction, evidence, injected instructions | `unit/test_extraction.py` |
+| Layouts of real papers, each drawn for the test | `unit/test_tables.py` |
+| Counting in the benchmark with published papers | `unit/test_real_papers.py` |
 | Metrics and statistics | `unit/test_metrics.py`, `unit/test_stats.py` |
 | Decision rules and edge cases | `unit/test_engine.py` |
 | Data checks, leakage, archives, code inspection | `unit/test_artifacts.py` |
 | Addresses, redirects, providers, retries | `unit/test_net_and_providers.py` |
 | Language model client | `unit/test_language_model.py`, against a local server |
-| Workflow, versions, immutability, audit | `integration/test_workflow.py` |
+| Workflow, versions, immutability, audit, untidy data | `integration/test_workflow.py` |
+| Choosing and editing published results | `integration/test_published_results.py` |
 | Roles, isolation, sessions | `integration/test_accounts_and_permissions.py` |
 | Failures, queue, workers, quotas, agents | `integration/test_failures.py` |
 | Sandbox | `integration/test_docker_sandbox.py` |
@@ -48,15 +53,16 @@ development set fails a test, and the held-out set is never used for that.
 
 | Check | Result |
 |---|---|
-| Backend, SQLite and Docker sandbox | 275 passed, 89% of the lines covered |
-| Backend integration tests, PostgreSQL 16 | 88 passed, 1 skipped (SQLite only), 13 Docker tests left out here |
-| Frontend unit tests | 7 passed |
-| Browser (`make e2e`) | 8 passed. 31 pages in four combinations of size and theme, no violation found by axe-core |
-| Browser journeys against the compose installation | 4 passed |
+| Backend, SQLite and Docker sandbox | 356 passed, 91% of the lines covered |
+| Backend integration tests, PostgreSQL 16 | 95 passed, 1 skipped (SQLite only), 13 Docker tests left out here |
+| Frontend unit tests | 10 passed |
+| Browser (`make e2e`) | 9 passed. 31 pages in four combinations of size and theme, no violation found by axe-core |
+| Browser journeys against the compose installation | 4 passed with version 1.0.0, not repeated |
+| Update of a database written by version 1.0.0 | Data complete, decisions unchanged |
 | ruff, mypy strict, ESLint, TypeScript | No findings |
 | pip-audit, npm audit | One accepted finding, none |
 | CI on GitHub: Python 3.12, PostgreSQL 17, official images | All four jobs passed |
-| Restore drill, PostgreSQL | 65 files and all rows identical |
+| Restore drill, PostgreSQL | 65 files and all rows identical with version 1.0.0, not repeated |
 
 ## Not run
 

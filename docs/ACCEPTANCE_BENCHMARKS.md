@@ -8,7 +8,7 @@
 | 4 | Stranger is refused on every project route | HTTP, list of routes from the application | 100% | 100% | |
 | 5 | Extraction on held-out documents, F1 | 6 synthetic documents, 66 values | 0.90 | 0.977 (first run 0.969) | Synthetic, same author |
 | 6 | Quotes exist in the document | The same | 100% | 51 of 51 | |
-| 7 | Extraction on real, annotated papers | | To be set | **Not measured** | No annotated corpus |
+| 7 | Results tables of real papers never seen before | 8 papers, 357 values, first run | None was set before this run. For the next set: precision 0.90 | Precision 0.938, recall 0.423 | Machine learning only, one annotation |
 | 8 | Metrics equal scikit-learn | Random inputs | Relative difference below 1e-6 | Passed | |
 | 9 | Statistics equal statsmodels and SciPy | Random inputs | Rounding | Passed | |
 | 10 | Right decision in controlled scenarios | 8 scenarios | 8 of 8 | 8 of 8 | One dataset |

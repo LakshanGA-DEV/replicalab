@@ -19,7 +19,7 @@ export type Comparison = {
   margin: number | null; mode: string; tolerance: number; tolerance_kind: string; difference: number | null; relative_difference_percent: number | null;
   runs: { seed: number; value: number | null; note: string }[];
   summary: { n: number; mean: number; std: number | null; min: number; max: number; ci: [number, number] | null; confidence: number } | null;
-  published_spread: number | null; published_spread_kind: string; published_evidence: { page: number | null; location: string; quote: string } | null;
+  published_model?: string; published_dataset?: string; published_spread: number | null; published_spread_kind: string; published_evidence: { page: number | null; location: string; quote: string } | null;
   difference_test: { ok: boolean; test: string; p_value: number | null; p_adjusted?: number | null; correction?: string; assumptions: string[] } | null;
   equivalence: { ok: boolean; p_value: number | null; equivalent: boolean | null } | null;
   non_inferiority: { ok: boolean; p_value: number | null; non_inferior?: boolean | null } | null;

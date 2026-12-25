@@ -132,6 +132,7 @@ def test_every_metric_is_fully_described():
         assert spec.definition and spec.formula and spec.aggregation and spec.unit
         assert spec.direction in {"higher", "lower"}
     assert {k for k, s in mt.METRICS.items() if s.direction == "lower"} == {
+        "error_rate",
         "log_loss",
         "mse",
         "rmse",

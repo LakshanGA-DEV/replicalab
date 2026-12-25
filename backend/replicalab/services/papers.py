@@ -25,6 +25,7 @@ from replicalab.db.models import (
     PublishedResult,
     ResearchClaim,
     User,
+    new_id,
     utcnow,
 )
 from replicalab.extraction import assisted, rules
@@ -218,11 +219,11 @@ def store(db: Session, paper: Paper, found: rules.Extraction, pages: int) -> Met
         if c is None:
             return None
         ref = EvidenceReference(
-            project_id=paper.project_id, paper_id=paper.id, section_id=rows[c.section].id,
-            page=c.page, location=c.location, quote=c.quote, method="extracted", verified=True,
+            id=new_id(), project_id=paper.project_id, paper_id=paper.id,
+            section_id=rows[c.section].id, page=c.page, location=c.location, quote=c.quote,
+            method="extracted", verified=True,
         )  # fmt: skip
         db.add(ref)
-        db.flush()
         return ref.id
 
     for kind, c in found.claims:
@@ -283,7 +284,8 @@ def fields_of(m: Methodology) -> dict[str, dict[str, Any]]:
 def published_of(m: Methodology) -> list[dict[str, Any]]:
     return [
         {"metric": r.metric, "value": r.value, "reported_text": r.reported_text,
-         "spread": r.spread, "spread_kind": r.spread_kind, "model": r.model, "state": r.state,
+         "spread": r.spread, "spread_kind": r.spread_kind, "model": r.model,
+         "dataset": r.dataset, "split": r.split, "state": r.state,
          "is_primary": r.is_primary, "ambiguity": r.ambiguity,
          "evidence": {"page": r.evidence.page, "location": r.evidence.location,
                       "quote": r.evidence.quote} if r.evidence else None}
@@ -327,7 +329,7 @@ def _checked(key: str, value: Any) -> Any:
 
 def revise(
     db: Session, base: Methodology, user: User, *, changes: list[dict[str, Any]],
-    results: list[dict[str, Any]] | None, note: str,
+    results: list[dict[str, Any]] | None, note: str, targets: list[str] | None = None,
 ) -> Methodology:  # fmt: skip
     """Write the next version. The base version stays exactly as it was."""
     newest = latest(db, base.project_id)
@@ -382,9 +384,20 @@ def revise(
         ))  # fmt: skip
         changed.append(key)
     if results is None:
+        chosen_ids = (
+            set(targets) if targets is not None else {r.id for r in base.results if r.is_primary}
+        )
+        if targets is not None:
+            if chosen_ids - {r.id for r in base.results}:
+                raise Invalid(
+                    "A chosen result does not belong to this version.", code="unknown_result"
+                )
+            _one_target_each([r.metric for r in base.results if r.id in chosen_ids])
+            changed.append("targets")
         for r in base.results:
-            db.add(PublishedResult(**{c: getattr(r, c) for c in _RESULT_COLUMNS},
-                                   methodology_id=m.id))  # fmt: skip
+            copied = {c: getattr(r, c) for c in _RESULT_COLUMNS}
+            copied["is_primary"] = r.id in chosen_ids
+            db.add(PublishedResult(**copied, methodology_id=m.id))
     else:
         _write_results(db, base, m, user, results)
         changed.append("published results")
@@ -401,12 +414,23 @@ _RESULT_COLUMNS = ("position", "metric", "value", "reported_text", "spread", "sp
                    "evidence_id")  # fmt: skip
 
 
+def _one_target_each(metrics: list[str]) -> None:
+    """A plan compares each metric with one published value, so a second one would be ignored."""
+    twice = next((m for m in metrics if metrics.count(m) > 1), None)
+    if twice:
+        raise Invalid(
+            f"Choose one target for {twice.replace('_', ' ')}. A plan compares each metric with "
+            "one published value.", code="duplicate_target",
+        )  # fmt: skip
+
+
 def _write_results(
     db: Session, base: Methodology, m: Methodology, user: User, results: list[dict[str, Any]]
 ) -> None:
     from replicalab.verification.metrics import METRICS, UNSPECIFIED
 
     old = {r.id: r for r in base.results}
+    _one_target_each([r["metric"] for r in results if r.get("is_primary")])
     for i, r in enumerate(results):
         if r["metric"] not in METRICS and r["metric"] not in UNSPECIFIED:
             raise Invalid(f"Unknown metric {r['metric']}.")
@@ -427,7 +451,7 @@ def _write_results(
             methodology_id=m.id, position=i, metric=r["metric"], value=r["value"],
             reported_text=source.reported_text if source and same_value else str(r["value"]),
             spread=r.get("spread"), spread_kind=r.get("spread_kind") or "",
-            model=r.get("model") or "", split=r.get("split") or "",
+            model=r.get("model") or "", dataset=r.get("dataset") or "", split=r.get("split") or "",
             is_primary=bool(r.get("is_primary")), state=state, ambiguity=note,
             evidence_id=source.evidence_id if source and same_value else None,
         ))  # fmt: skip

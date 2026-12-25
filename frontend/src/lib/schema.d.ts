@@ -2234,6 +2234,8 @@ export interface components {
             note: string;
             /** Results */
             results?: components["schemas"]["ResultIn"][] | null;
+            /** Targets */
+            targets?: string[] | null;
         };
         /** MethodologyVersionOut */
         MethodologyVersionOut: {
@@ -2768,6 +2770,11 @@ export interface components {
         };
         /** ResultIn */
         ResultIn: {
+            /**
+             * Dataset
+             * @default
+             */
+            dataset: string;
             /** Id */
             id?: string | null;
             /**
@@ -2801,6 +2808,8 @@ export interface components {
         ResultOut: {
             /** Ambiguity */
             ambiguity: string;
+            /** Dataset */
+            dataset: string;
             evidence: components["schemas"]["EvidenceOut"] | null;
             /** Id */
             id: string;

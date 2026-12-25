@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from replicalab.agents import runtime, team
+from replicalab.artifacts import datasets as ds
 from replicalab.core.enums import ExperimentState as E
 from replicalab.core.enums import JobState
 from replicalab.core.errors import Conflict, Invalid, NotFound
@@ -68,9 +69,18 @@ def _draft(db: Session, methodology_id: str, version_id: str) -> dict[str, Any]:
     m, v = db.get(Methodology, methodology_id), db.get(DatasetVersion, version_id)
     assert m is not None and v is not None
     try:
-        config, origins, gaps = planner.draft(papers.fields_of(m), _analysis(v), v.filename)
+        config, origins, gaps = planner.draft(
+            papers.fields_of(m), _analysis(v), ds.separator_of(Storage().path(v.digest), v.filename)
+        )
     except ValidationError as exc:
         raise explain(exc) from exc
+    for key in dict.fromkeys(r.metric for r in m.results if r.is_primary):
+        spec = METRICS.get(key)
+        if spec and spec.task != config.task:
+            gaps.append(
+                f"The target {spec.name} is a {spec.task} metric, but the column {config.target} "
+                f"makes this a {config.task}. They cannot be compared."
+            )
     return {"config": config.model_dump(), "origins": origins, "gaps": list(dict.fromkeys(gaps)),
             "estimate": planner.estimate(config, v.rows, v.columns, v.size)}  # fmt: skip
 

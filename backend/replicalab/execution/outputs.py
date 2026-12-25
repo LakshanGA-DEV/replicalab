@@ -104,7 +104,13 @@ def evaluate(
                             "agrees": None, "note": "Reported by the code. No predictions were "
                             "saved, so it was not recomputed."})  # fmt: skip
         return results
-    frame = pd.read_csv(io.BytesIO(predictions), dtype={"y_true": str, "y_pred": str})
+    frame = pd.read_csv(
+        io.BytesIO(predictions),
+        dtype={"y_true": str, "y_pred": str},
+        keep_default_na=False,
+        na_values=["", "nan", "NaN"],
+    )  # A class can be called "None" or "NA".
+
     if not {"y_true", "y_pred"} <= set(frame.columns) or frame.empty:
         raise ValueError("predictions.csv needs y_true and y_pred columns and at least one row.")
     score_columns = [c for c in frame.columns if c.startswith("score_")]

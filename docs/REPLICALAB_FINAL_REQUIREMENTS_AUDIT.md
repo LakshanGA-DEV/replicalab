@@ -10,8 +10,9 @@ a browser with the demonstration study. With a real paper the way is the same, b
 to be typed in.
 
 **Scientific reliability.** Metrics, statistics and decision rules agree with independent libraries
-and with eight experiments of known outcome. Uncertain: how well extraction works on real papers, and
-whether the default criteria suit every field. The researcher sets the criteria.
+and with eight experiments of known outcome. About half of the
+results of a new paper are found, and nearly all of those are right. Uncertain: how well this works outside
+machine learning, and whether the default criteria suit every field. The researcher sets the criteria.
 
 **Engineering.** All tests, type checks and builds passed on 25 December 2026. Numbers are in
 [TESTING_STRATEGY.md](TESTING_STRATEGY.md).

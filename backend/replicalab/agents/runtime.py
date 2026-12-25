@@ -109,7 +109,7 @@ def execute[In: Contract, Out: Contract](
             raise
         else:
             row.state = AgentState.SUCCEEDED
-            row.output = _brief(result.model_dump(mode="json")) | {"tools_used": kit.used}
+            row.output = _brief(result.model_dump(mode="json"), 500) | {"tools_used": kit.used}
             row.duration_ms = int((time.monotonic() - started) * 1000)
             db.commit()
             metrics.count("replicalab_agent_runs_total", agent=agent.key, ok="1")
@@ -130,13 +130,13 @@ def _record_failure(db: Session, row: AgentExecution, message: str, started: flo
     db.commit()
 
 
-def _brief(value: Any, depth: int = 0) -> Any:
+def _brief(value: Any, limit: int = 30) -> Any:
     """Keep the log readable: long lists and texts are cut, and the cut is visible."""
     if isinstance(value, dict):
-        return {k: _brief(v, depth + 1) for k, v in value.items()}
+        return {k: _brief(v, limit) for k, v in value.items()}
     if isinstance(value, list):
-        head = [_brief(v, depth + 1) for v in value[:30]]
-        return [*head, f"… {len(value) - 30} more"] if len(value) > 30 else head
+        head = [_brief(v, limit) for v in value[:limit]]
+        return [*head, f"… {len(value) - limit} more"] if len(value) > limit else head
     if isinstance(value, str) and len(value) > 1200:
         return value[:1200] + "…"
     return value

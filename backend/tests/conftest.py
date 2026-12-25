@@ -20,6 +20,7 @@ os.environ.update(
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 
 from replicalab.api.app import create_app
 from replicalab.cli import migrate
@@ -28,6 +29,17 @@ from replicalab.db.models import Base
 from replicalab.db.session import get_engine, session_scope
 from replicalab.demo import fixture
 from replicalab.execution.worker import WorkerProcess
+
+
+@event.listens_for(Base, "before_insert", propagate=True)
+@event.listens_for(Base, "before_update", propagate=True)
+def _respect_lengths(mapper, connection, row):
+    """SQLite stores text of any length. PostgreSQL refuses it, so the tests do that as well."""
+    for column in mapper.columns:
+        size = getattr(column.type, "length", None)
+        text = getattr(row, mapper.get_property_by_column(column).key, None)
+        assert not size or not isinstance(text, str) or len(text) <= size, (column, len(text), text)
+
 
 PASSWORD = "correct-horse-battery"
 HEADERS = {"X-Requested-With": "replicalab"}

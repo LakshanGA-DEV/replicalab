@@ -18,6 +18,7 @@ Answering this by hand means reading the methods section five times, guessing wh
 ## What it does
 
 - **Reads papers** from a PDF, a DOI, arXiv or a web address, and extracts data, model, settings and results. Each value has its quote and page, or it is marked as missing, ambiguous or conflicting.
+- **Reads results tables** the way papers print them: without borders, in two columns, with headings over several columns and with ± or intervals. You search the numbers and tick the ones to reproduce.
 - **Lets you correct everything.** Corrections are new versions. The paper's own value always stays visible.
 - **Checks the data** for duplicates across the split, leakage of the target or the future, and overlapping groups.
 - **Inspects the authors' code** without running it, and lists where it differs from the paper.
@@ -88,17 +89,27 @@ Extraction uses fixed rules, so the same paper always gives the same result and 
 
 | Check | Result |
 |---|---|
-| Backend tests | 275 passed on SQLite with real Docker containers, 88 on PostgreSQL |
-| Browser tests | 8 passed: the whole journey, roles, keyboard, and every page in dark, light, tablet and phone size without accessibility violations found by axe-core |
+| Backend tests | 356 passed on SQLite with real Docker containers, 95 on PostgreSQL |
+| Browser tests | 9 passed: the whole journey, choosing results, roles, keyboard, and every page in dark, light, tablet and phone size without accessibility violations found by axe-core |
 | Controlled experiments with a known answer | 8 of 8 decided correctly |
-| Extraction, held-out synthetic documents | F1 0.977 (0.969 before any change) |
+| Settings from held-out synthetic documents | F1 0.977 (0.969 before any change) |
+| Results tables of 20 published papers | See below |
 | Backup and restore on PostgreSQL | No difference |
+
+**On real papers.** 20 machine learning papers were drawn at random, and one results table of each was written down before the extractor saw it. The first run on a set is the fair number, because its errors were then used to improve the rules.
+
+| Papers | Printed values | Right among the values found, first run | Found, first run | After the fixes |
+|---|---|---|---|---|
+| First 12 | 260 | 67% | 59% | 100% right, 100% found |
+| Next 8, with the improved rules | 357 | **94%** | **42%** | 100% right, 67% found |
+
+So for a paper it has never seen, expect that nearly every number it shows is right, and that about half of the numbers are missing. Version 1.0.0 found 14% on the first 12 papers.
 
 Details: [testing](docs/TESTING_STRATEGY.md), [evaluation](docs/AI_EVALUATION_FRAMEWORK.md), [performance](docs/REPLICALAB_PERFORMANCE_REPORT.md).
 
 ## What it cannot do yet
 
-- **Real papers need your help.** In three real papers tried so far, title and structure were right, but the results had to be typed in. The scores above are from synthetic documents.
+- **Real papers still need your check.** Tables with several values in one cell, rotated labels and numbers shown only in figures are often missed. The 20 papers are all from machine learning, and the expected values were not checked by a second person.
 - No published paper has been reproduced with it from start to end yet.
 - No GPU. PyTorch runs small networks for tables on the CPU.
 - arXiv, Crossref, OpenAlex, GitHub and Hugging Face are tested with recorded or constructed answers, not live.

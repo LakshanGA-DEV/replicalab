@@ -69,6 +69,14 @@ Errors always travel in the same shape: `{"error": {"code", "message", "details"
 | Settings that the template cannot use disappeared from the plan | Hidden deviation | The plan names them |
 | A worker that got two stop signals at once waited for ever | Stopping hung | The signal only sets a flag, the loop does the rest |
 | The experiment page stopped refreshing at the decision, a moment before the second check was stored | The second check was missing until a reload | It refreshes until the second check is there |
+| A class called "None" was read as a missing value | All its rows were dropped without a word | Profile, sandbox, metrics and second check read files alike, `test_a_class_called_none_in_a_semicolon_file_survives_the_whole_way` |
+| The second check calculated accuracy for a regression | It objected to a correct decision | It knows the task, and the plan names such a target early, `test_a_target_of_another_task_is_named_early_and_judged_fairly` |
+| "95% confidence interval" was longer than its database column | Import failed on PostgreSQL only | Migration 0003. The tests now enforce every length on SQLite too |
+| The methodology page read the shortened log of the check | Empty remarks for papers with many of them | The full result is kept, and a remark is made once per metric |
+| Words split at a line end were joined in the value but not in the text | A true quote was reported as missing | Both use the same function, `test_words_split_at_a_line_end_still_match_their_quote` |
+| Editing results dropped the dataset of every row | Lost information | The dataset is part of the form and the request, `test_editing_a_result_keeps_its_dataset` |
+| A second target for one metric was ignored | Hidden decision | It is refused, `test_one_target_for_each_metric` |
+| The browser tests could run against an older installation on the same port | Misleading results | The script stops when a port is in use |
 | Projects did not move up in the list after activity | Misleading dashboard | Each audit entry updates the project |
 
 ## Duplicates

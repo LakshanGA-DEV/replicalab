@@ -3,6 +3,12 @@
 # E2E_SANDBOX=process runs without Docker. The repository experiment of the demonstration is then left out.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
+for port in 3000 8000; do
+  if (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null; then
+    echo "Port $port is in use. Stop the running installation first, or the tests would run against it." >&2
+    exit 1
+  fi
+done
 work=$(mktemp -d)
 export REPLICALAB_DATABASE_URL="sqlite:///$work/app.db" REPLICALAB_STORAGE_DIR="$work/storage" REPLICALAB_RUNTIME_DIR="$work/runtime"
 export REPLICALAB_SANDBOX="${E2E_SANDBOX:-docker}" REPLICALAB_AUTH_RATE_LIMIT_PER_MINUTE=500 REPLICALAB_RATE_LIMIT_PER_MINUTE=6000
@@ -12,6 +18,8 @@ trap 'kill "${pids[@]}" 2>/dev/null || true; rm -rf "$work"' EXIT
 cd "$root/backend"
 uv run replicalab demo --password "$DEMO_PASSWORD" > "$work/demo.json"
 uv run replicalab evaluate --split held-out > /dev/null
+export PAPER_WITH_MANY_RESULTS="$work/many.pdf"
+uv run python ../scripts/paper_with_many_results.py "$PAPER_WITH_MANY_RESULTS"
 uv run replicalab serve > "$work/api.log" 2>&1 & pids+=($!)
 uv run replicalab worker > "$work/worker.log" 2>&1 & pids+=($!)
 cd "$root/frontend"

@@ -1,13 +1,13 @@
 # Gap analysis
 
 The repository was empty at the start, so every requirement began as "not implemented". This page
-lists the gaps that remain after version 1.0.0. The finished parts are in the
+lists the gaps that remain after version 1.1.0. The finished parts are in the
 [traceability matrix](REPLICALAB_MASTER_REQUIREMENTS_TRACEABILITY.md).
 
 | Gap | Exists today | Consequence | How to close it | Test and acceptance | Priority |
 |---|---|---|---|---|---|
-| Real annotated papers | 12 synthetic documents, 3 real papers read by hand | Accuracy on real papers is unknown | 20 open-access papers, two annotators each, corpus format exists | Held-out scores with sources, agreement of the annotators | 1 |
-| Published results in unusual tables | Tables with common metric names | Typing by hand | More metric names and table forms, or a language model with quote check | Numeric recall on the new corpus | 1 |
+| Papers from other fields, second annotation | 20 machine learning papers, annotated once | Accuracy in medicine or engineering is unknown | Two annotators, 20 more papers, `papers.yaml` holds the format | First-run scores, agreement of the annotators | 1 |
+| Results that are still missed | Tables with and without borders. First run on new papers finds 42% to 59% of the values | Typing the rest by hand | Several values in one cell, rotated labels, symbols as headings | Recall in the first run on a new set | 1 |
 | Live provider calls | Recorded answers | A change at a provider is noticed late | Small nightly check with real calls | All providers answer, failure is reported | 2 |
 | Test with people | Checklist and automatic checks | Unknown obstacles | Five people, plan in the [usability review](REPLICALAB_USABILITY_REVIEW.md) | Four of five finish | 2 |
 | Screen reader, zoom | axe-core, keyboard | Unknown obstacles | Manual test with NVDA and VoiceOver | No blocking problem | 2 |

@@ -4,12 +4,20 @@
 
 1. A child process reads the PDF with a time limit of 120 s and a memory limit of 1 GB. It keeps
    pages, section titles, tables and captions. Pages with two columns are read column by column.
-2. The extractor (`rules-1.1.0`) looks for 37 methodology fields and named hyperparameters with fixed patterns in the sections
+2. The extractor (`rules-1.2.0`) looks for 37 methodology fields and named hyperparameters with fixed patterns in the sections
    where they belong. Each hit keeps the sentence, page and section.
-3. Table values are tied to a model, a metric and a split. "In percent" in a caption or header is
+3. Results tables are read from the positions of the words, because most papers draw no borders. A number
+   becomes a result only when the heading, the row label or the caption names its metric. Everything else
+   is left out: a missing value can be added, a wrong one would spoil the comparison. A drop in accuracy,
+   a top-5 accuracy or the axis of a chart is not a result.
+4. Table values are tied to a model, a dataset, a metric and a split. "In percent" in a caption or header is
    applied, and "±" becomes the spread.
-4. Different values for one field become `CONFLICTING`. The person decides, the program does not.
-5. A complement is inferred only for splits (train 80% gives test 20%) and is marked as inferred.
+5. Different values for one field become `CONFLICTING`. The person decides, the program does not.
+6. A complement is inferred only for splits (train 80% gives test 20%) and is marked as inferred.
+
+A program cannot know which of many numbers matters to the reader. If the paper marks one method as its own
+and gives one value per metric, these are suggested as targets. Otherwise the person chooses, one target
+for each metric.
 
 Scanned PDFs are refused with an explanation, because there is no text to quote.
 
@@ -25,6 +33,13 @@ from the workflow.
 
 "Epochs" matter for a neural network and not for a random forest. A missing test share does not
 matter if the paper uses cross-validation. `affects_run` in `extraction/catalogue.py` holds these rules.
+
+## Reading data files
+
+The profile, the sandbox and the second check read files in the same way. Empty cells, `NA`, `N/A`, `null`
+and `nan` are missing. `None` is a value of its own, because it often names a class such as "no disorder".
+Only in a column of numbers it counts as missing. The separator (comma, semicolon or tab) is taken from the
+first line.
 
 ## Data checks
 
