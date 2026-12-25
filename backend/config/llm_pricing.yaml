@@ -1,0 +1,9 @@
+# Prices per one million tokens, used only to ESTIMATE cost. ReplicaLab ships with no
+# prices because they change: copy the current numbers from your provider's price page.
+# A model that is not listed is shown as "no estimate".
+currency: USD
+models: {}
+# models:
+#   my-model-name:
+#     input_per_million: 0.10
+#     output_per_million: 0.40

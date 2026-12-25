@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+*.egg-info/
+# Node
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+# Local data and secrets
+backend/var/
+backups/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# System
+.DS_Store
+*.exe
+*.log

@@ -1,0 +1,219 @@
+{
+ "status": "ok",
+ "message-type": "work",
+ "message": {
+  "DOI": "10.1038/s41586-020-2649-2",
+  "title": [
+   "Array programming with NumPy"
+  ],
+  "type": "journal-article",
+  "publisher": "Springer Science and Business Media LLC",
+  "container-title": [
+   "Nature"
+  ],
+  "URL": "https://doi.org/10.1038/s41586-020-2649-2",
+  "abstract": "<jats:title>Abstract</jats:title><jats:p>Abstract omitted from this fixture.</jats:p>",
+  "license": [
+   {
+    "start": {
+     "date-parts": [
+      [
+       2020,
+       9,
+       16
+      ]
+     ],
+     "date-time": "2020-09-16T00:00:00Z",
+     "timestamp": 1600214400000
+    },
+    "content-version": "tdm",
+    "delay-in-days": 0,
+    "URL": "https://creativecommons.org/licenses/by/4.0"
+   },
+   {
+    "start": {
+     "date-parts": [
+      [
+       2020,
+       9,
+       16
+      ]
+     ],
+     "date-time": "2020-09-16T00:00:00Z",
+     "timestamp": 1600214400000
+    },
+    "content-version": "vor",
+    "delay-in-days": 0,
+    "URL": "https://creativecommons.org/licenses/by/4.0"
+   }
+  ],
+  "link": [
+   {
+    "URL": "https://www.nature.com/articles/s41586-020-2649-2.pdf",
+    "content-type": "application/pdf",
+    "content-version": "vor",
+    "intended-application": "text-mining"
+   },
+   {
+    "URL": "https://www.nature.com/articles/s41586-020-2649-2",
+    "content-type": "text/html",
+    "content-version": "vor",
+    "intended-application": "text-mining"
+   },
+   {
+    "URL": "https://www.nature.com/articles/s41586-020-2649-2.pdf",
+    "content-type": "application/pdf",
+    "content-version": "vor",
+    "intended-application": "similarity-checking"
+   }
+  ],
+  "published": {
+   "date-parts": [
+    [
+     2020,
+     9,
+     16
+    ]
+   ]
+  },
+  "published-print": {
+   "date-parts": [
+    [
+     2020,
+     9,
+     17
+    ]
+   ]
+  },
+  "published-online": {
+   "date-parts": [
+    [
+     2020,
+     9,
+     16
+    ]
+   ]
+  },
+  "issued": {
+   "date-parts": [
+    [
+     2020,
+     9,
+     16
+    ]
+   ]
+  },
+  "relation": {
+   "has-part": [
+    {
+     "id-type": "doi",
+     "id": "10.5194/os-17-997-2021",
+     "asserted-by": "object"
+    },
+    {
+     "id-type": "doi",
+     "id": "10.5194/acp-21-18557-2021",
+     "asserted-by": "object"
+    },
+    {
+     "id-type": "doi",
+     "id": "10.5194/bg-18-6329-2021",
+     "asserted-by": "object"
+    },
+    {
+     "id-type": "doi",
+     "id": "10.5194/amt-17-4891-2024",
+     "asserted-by": "object"
+    },
+    {
+     "id-type": "doi",
+     "id": "10.5194/se-14-859-2023",
+     "asserted-by": "object"
+    },
+    {
+     "id-type": "doi",
+     "id": "10.5194/amt-18-2481-2025",
+     "asserted-by": "object"
+    },
+    {
+     "id-type": "doi",
+     "id": "10.5194/jsss-12-163-2023",
+     "asserted-by": "object"
+    }
+   ],
+   "has-review": [
+    {
+     "id-type": "doi",
+     "id": "10.14293/S2199-1006.1.SOR-UNCAT.A7759461.v1.RAUGFI",
+     "asserted-by": "object"
+    },
+    {
+     "id-type": "doi",
+     "id": "10.3410/f.738677898.793581450",
+     "asserted-by": "object"
+    }
+   ]
+  },
+  "resource": {
+   "primary": {
+    "URL": "https://www.nature.com/articles/s41586-020-2649-2"
+   }
+  },
+  "author": [
+   {
+    "given": "Charles R.",
+    "family": "Harris",
+    "sequence": "first",
+    "affiliation": [],
+    "role": [
+     {
+      "vocabulary": "crossref",
+      "role": "author"
+     }
+    ]
+   },
+   {
+    "ORCID": "https://orcid.org/0000-0002-5263-5070",
+    "authenticated-orcid": false,
+    "given": "K. Jarrod",
+    "family": "Millman",
+    "sequence": "additional",
+    "affiliation": [],
+    "role": [
+     {
+      "vocabulary": "crossref",
+      "role": "author"
+     }
+    ]
+   },
+   {
+    "ORCID": "https://orcid.org/0000-0001-9276-1891",
+    "authenticated-orcid": false,
+    "given": "St\u00e9fan J.",
+    "family": "van der Walt",
+    "sequence": "additional",
+    "affiliation": [],
+    "role": [
+     {
+      "vocabulary": "crossref",
+      "role": "author"
+     }
+    ]
+   },
+   {
+    "ORCID": "https://orcid.org/0000-0002-0300-3333",
+    "authenticated-orcid": false,
+    "given": "Ralf",
+    "family": "Gommers",
+    "sequence": "additional",
+    "affiliation": [],
+    "role": [
+     {
+      "vocabulary": "crossref",
+      "role": "author"
+     }
+    ]
+   }
+  ]
+ }
+}

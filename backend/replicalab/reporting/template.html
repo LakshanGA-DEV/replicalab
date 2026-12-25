@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>Reproducibility report: {{ r.project }}</title>
+<style>
+:root{--ink:#1c1830;--soft:#5b5672;--line:#dcd8e8;--accent:#6d28d9;--good:#047857;--bad:#b91c1c;--warn:#a14d06;--idle:#57536a}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f2f9;color:var(--ink);font:16px/1.6 Charter,"Bitstream Charter","Iowan Old Style",Cambria,Georgia,serif}
+main{max-width:880px;margin:32px auto;background:#fff;padding:56px 64px;border-top:4px solid var(--accent)}
+h1,h2,h3,table,.meta,.tag{font-family:Inter,"Helvetica Neue",Arial,sans-serif}
+h1{font-size:28px;line-height:1.25;margin:0 0 8px}
+h2{font-size:19px;margin:40px 0 12px;padding-top:16px;border-top:1px solid var(--line)}
+h3{font-size:15px;margin:24px 0 8px}
+p{margin:0 0 12px;max-width:70ch}
+.meta{color:var(--soft);font-size:13px}
+.demo{background:#fff7ed;border:1px solid #fdba74;padding:12px 16px;font-size:14px;margin:0 0 24px}
+.verdict{border:1px solid var(--line);border-left:6px solid var(--c);padding:16px 20px;margin:24px 0}
+.verdict strong{color:var(--c);font:600 22px/1.3 Inter,Arial,sans-serif;display:block;margin-bottom:4px}
+.verdict p{margin:0}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;line-height:1.45}
+th,td{text-align:left;vertical-align:top;padding:7px 10px 7px 0;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--soft);white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.PASSED,.ok{color:var(--good)}.FAILED,.problem{color:var(--bad)}.NOT_EVALUABLE{color:var(--idle)}
+code,pre{font:12px/1.5 "JetBrains Mono",Menlo,Consolas,monospace;overflow-wrap:anywhere}
+pre{background:#f7f5fb;padding:12px;overflow-x:auto;white-space:pre-wrap}
+li{margin-bottom:6px;max-width:75ch}
+figure{margin:20px 0}figcaption{font:13px/1.5 Inter,Arial,sans-serif;color:var(--soft)}
+svg{max-width:100%;height:auto}
+@media(max-width:640px){main{padding:28px 20px;margin:0}}
+@media print{body{background:#fff}main{margin:0;padding:0;border:0}h2{break-after:avoid}tr{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+{% set colors = {"REPRODUCED":"var(--good)","PARTIALLY_REPRODUCED":"var(--warn)","NOT_REPRODUCED":"var(--bad)","BLOCKED":"var(--idle)","INCONCLUSIVE":"var(--idle)"} %}
+{% set words = {"PASSED":"Passed","FAILED":"Failed","NOT_EVALUABLE":"Not evaluable"} %}
+{% if r.synthetic %}<p class="demo"><b>Synthetic demonstration.</b> The paper and the dataset were made for this demonstration. The runs and the calculated metrics are real, but they say nothing about any published study.</p>{% endif %}
+<p class="meta">Reproducibility report, version {{ r.report_version }}. Generated {{ r.generated_at }} by ReplicaLab {{ r.app_version }}.</p>
+<h1>{{ r.paper.title if r.paper else r.project }}</h1>
+{% if r.paper %}<p class="meta">{{ r.paper.authors }}{% if r.paper.year %}, {{ r.paper.year }}{% endif %}{% if r.paper.venue %}. {{ r.paper.venue }}{% endif %}{% if r.paper.doi %}. DOI {{ r.paper.doi }}{% endif %}</p>{% endif %}
+<div class="verdict" style="--c:{{ colors[r.outcome] }}"><strong>{{ r.outcome_label }}</strong><p>{{ r.rationale }}</p></div>
+<p>Independent audit: {% if r.audit_verdict == "CONFIRMED" %}<span class="ok">confirmed</span>{% elif r.audit_verdict %}<span class="problem">challenged</span>{% else %}not done{% endif %}. This report documents one reproduction attempt. It is not a certification.</p>
+
+<h2>Published and reproduced results</h2>
+{{ chart|safe }}
+<div class="wrap"><table>
+<thead><tr><th>Metric</th><th class="n">Published</th><th class="n">Reproduced</th><th class="n">Difference</th><th class="n">Relative</th><th class="n">Tolerance</th><th class="n">SD</th><th>95% interval of the mean</th><th>Decision</th></tr></thead>
+<tbody>{% for c in r.comparisons %}<tr><td>{{ c.label }}{% if not c.required %} <span class="meta">(informative)</span>{% endif %}</td><td class="n">{{ c.published }}</td><td class="n">{{ c.reproduced }}</td><td class="n">{{ c.difference }}</td><td class="n">{{ c.relative }}</td><td class="n">{{ c.tolerance }}</td><td class="n">{{ c.std }}</td><td>{{ c.ci }}</td><td class="{{ c.state }}">{{ words[c.state] }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="meta">Difference is reproduced minus published, in percentage points (pp) for shares. Relative is |reproduced − published| ÷ |published| × 100.</p>
+<h3>Statistical tests</h3>
+<div class="wrap"><table><thead><tr><th>Metric</th><th class="n">Runs</th><th class="n">p, difference</th><th class="n">p, equivalence</th><th class="n">Gap in SD</th><th>Note</th></tr></thead>
+<tbody>{% for c in r.comparisons %}<tr><td>{{ c.label }}</td><td class="n">{{ c.runs }}</td><td class="n">{{ c.p }}</td><td class="n">{{ c.tost }}</td><td class="n">{{ c.effect }}</td><td>{{ c.reason }} {{ c.test_note }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="meta">The difference test is a one-sample t test{% if r.protocol.definition.correction != "none" %} with {{ r.protocol.definition.correction }} correction{% endif %}. A large p value there does not show that two results are equal. Equivalence is tested on its own, with two one-sided tests.</p>
+
+<h2>Why this decision</h2>
+<div class="wrap"><table><thead><tr><th>Criterion</th><th>Result</th><th>Weight</th><th>Explanation</th></tr></thead>
+<tbody>{% for c in r.criteria %}<tr><td>{{ c.label }}</td><td class="{{ c.state }}">{{ words[c.state] }}</td><td>{{ c.level }}</td><td>{{ c.explanation }}</td></tr>{% endfor %}</tbody></table></div>
+<h3>Protocol</h3>
+<p>Version {{ r.protocol.version }}, locked {{ r.protocol.locked_at }}{% if r.protocol.after_results %}. It was written after earlier results were visible, so read the outcome as exploratory{% endif %}. Digest <code>{{ r.protocol.sha256 }}</code>.</p>
+<h3>Audit findings</h3>
+<ul>{% for f in r.audit_findings %}<li><b class="{{ f.level }}">{{ f.title }}.</b> {{ f.detail }}</li>{% else %}<li>No audit was recorded.</li>{% endfor %}</ul>
+
+<h2>Claims in the paper</h2>
+<ul>{% for c in r.claims %}<li>“{{ c.text }}” <span class="meta">{{ c.source }}</span></li>{% else %}<li>No performance claim was extracted.</li>{% endfor %}</ul>
+
+<h2>Methodology</h2>
+<p>Version {{ r.methodology_version }} of the specification. Every value shows where it comes from.</p>
+<div class="wrap"><table><thead><tr><th>Item</th><th>Value</th><th>Origin</th><th>Source</th></tr></thead>
+<tbody>{% for f in r.fields %}<tr><td>{{ f.label }}</td><td>{{ f.value }}</td><td>{{ f.state }}</td><td>{{ f.source }}</td></tr>{% endfor %}</tbody></table></div>
+{% if r.missing %}<h3>Not stated in the paper</h3><p>{{ r.missing|join(", ") }}.</p>{% endif %}
+
+<h2>Artifacts</h2>
+<div class="wrap"><table><tbody>
+<tr><th>Dataset</th><td>{{ r.dataset.name }}, version {{ r.dataset.version }}: {{ r.dataset.rows }} rows, {{ r.dataset.columns }} columns, target {{ r.dataset.target }}</td></tr>
+<tr><th>Source</th><td>{{ r.dataset.source }}</td></tr>
+<tr><th>License</th><td>{{ r.dataset.license }}. {{ r.dataset.license_note }}{% if r.dataset.attribution %} Attribution: {{ r.dataset.attribution }}{% endif %}</td></tr>
+<tr><th>SHA-256</th><td><code>{{ r.dataset.sha256 }}</code></td></tr>
+{% if r.repository %}<tr><th>Repository</th><td>{{ r.repository.name }} at <code>{{ r.repository.commit }}</code>. License: {{ r.repository.license }}</td></tr>{% else %}<tr><th>Repository</th><td>None. The implementation was reconstructed from the paper.</td></tr>{% endif %}
+</tbody></table></div>
+{% if r.dataset.checks %}<h3>Data warnings</h3><ul>{% for c in r.dataset.checks %}<li><b>{{ c.label }}.</b> {{ c.explanation }}</li>{% endfor %}</ul>{% endif %}
+{% if r.repository and r.repository.mismatches %}<h3>Paper and code disagree</h3><ul>{% for x in r.repository.mismatches %}<li>{{ x.label }}: the paper says {{ x.paper }}, the code uses {{ x.code }}.</li>{% endfor %}</ul>{% endif %}
+
+<h2>Experiment</h2>
+<p>Experiment #{{ r.experiment.number }}, {{ r.experiment.name }}. {{ r.experiment.reason }}</p>
+<ol>{% for s in r.experiment.steps %}<li><b>{{ s.title }}.</b> {{ s.detail }}</li>{% endfor %}</ol>
+<div class="wrap"><table><thead><tr><th>Seed</th><th>State</th><th class="n">Wall time</th><th class="n">Files</th><th>Failure</th></tr></thead>
+<tbody>{% for x in r.runs %}<tr><td>{{ x.seed }}</td><td>{{ x.state }}</td><td class="n">{{ x.wall }}</td><td class="n">{{ x.artifacts }}</td><td>{{ x.failure }}</td></tr>{% endfor %}</tbody></table></div>
+<h3>Configuration</h3>
+<div class="wrap"><table><tbody>{% for k, x in r.experiment.config %}<tr><th><code>{{ k }}</code></th><td>{{ x }}</td></tr>{% endfor %}</tbody></table></div>
+<h3>Environment</h3>
+{% if r.environment %}<div class="wrap"><table><tbody>
+<tr><th>Isolation</th><td>{{ r.environment.isolation }}{% if r.environment.image %}, {{ r.environment.image }}{% endif %}</td></tr>
+{% if r.environment.digest %}<tr><th>Image digest</th><td><code>{{ r.environment.digest }}</code></td></tr>{% endif %}
+<tr><th>Python</th><td>{{ r.environment.python or "not recorded" }}</td></tr>
+<tr><th>Packages</th><td>{% for k, x in r.environment.packages.items() %}{{ k }} {{ x }}{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+<tr><th>Hardware</th><td>{{ r.environment.hardware.cpu or "not recorded" }}</td></tr>
+<tr><th>Limits per run</th><td>{{ r.environment.limits.cpus }} CPU, {{ r.environment.limits.memory_mb }} MB memory, {{ r.environment.limits.timeout_seconds }} s, no network</td></tr>
+</tbody></table></div>{% else %}<p>No environment was created.</p>{% endif %}
+<h3>Last lines of the logs</h3>
+{% for x in r.runs[:3] %}{% if x.log %}<p class="meta">Seed {{ x.seed }}</p><pre>{{ x.log }}</pre>{% endif %}{% endfor %}
+
+<h2>Deviations from the paper</h2>
+{% if r.deviations %}<div class="wrap"><table><thead><tr><th>Setting</th><th>Paper</th><th>Used</th><th>Reason</th></tr></thead><tbody>{% for d in r.deviations %}<tr><td><code>{{ d.path }}</code></td><td>{{ d.paper_value if d.paper_value is not none else "not stated" }}</td><td>{{ d.value if d.value is not none else "library default" }}</td><td>{{ d.note }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p>None were recorded.</p>{% endif %}
+
+<h2>Limitations</h2>
+<ul>{% for x in r.limitations %}<li>{{ x }}</li>{% else %}<li>None were recorded.</li>{% endfor %}</ul>
+
+<h2>Traceability</h2>
+{% if not r.lineage_complete %}<p class="problem"><b>This chain has a gap.</b> At least one required link is missing.</p>{% endif %}
+<div class="wrap"><table><thead><tr><th>Step</th><th>Present</th><th>Record</th><th>SHA-256</th></tr></thead><tbody>{% for x in r.lineage %}<tr><td>{{ x.step }}</td><td>{{ "yes" if x.present else ("not used" if x.optional else "missing") }}</td><td>{{ x.detail }}</td><td><code>{{ x.digest }}</code></td></tr>{% endfor %}</tbody></table></div>
+</main>
+</body>
+</html>

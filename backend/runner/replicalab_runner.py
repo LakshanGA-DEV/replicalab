@@ -1,0 +1,502 @@
+"""Runs one seed of one experiment inside the sandbox.
+
+Input  (read-only): /work/input/config.json, /work/input/data.csv, optionally source/
+Output (writable):  /work/output/predictions.csv, metrics.json, split.json, curves.csv,
+                    environment.json, model.joblib
+
+This file imports nothing from the application. The application recomputes every metric
+from predictions.csv with its own code, so the scores written here are only a cross-check.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import math
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import time
+from importlib import metadata
+from pathlib import Path
+from typing import Any
+
+INPUT = Path(os.environ.get("REPLICALAB_INPUT", "/work/input"))
+OUTPUT = Path(os.environ.get("REPLICALAB_OUTPUT", "/work/output"))
+PACKAGES = ("numpy", "pandas", "scipy", "scikit-learn", "torch", "joblib")
+
+
+def progress(phase: str, **values: Any) -> None:
+    print("@@progress " + json.dumps({"phase": phase, **values}), flush=True)
+
+
+def write_json(name: str, data: Any) -> None:
+    (OUTPUT / name).write_text(json.dumps(data, indent=2, sort_keys=True))
+
+
+def environment() -> None:
+    packages = {}
+    for name in PACKAGES:
+        try:
+            packages[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            continue
+    cpu = platform.processor()
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                cpu = line.split(":", 1)[1].strip()
+                break
+    except OSError:
+        pass
+    write_json(
+        "environment.json",
+        {
+            "python": platform.python_version(),
+            "platform": platform.platform(),
+            "machine": platform.machine(),
+            "cpu": cpu,
+            "cpu_count": os.cpu_count(),
+            "gpu": None,
+            "packages": packages,
+        },
+    )
+
+
+def fail(message: str, code: int = 2) -> None:
+    print(f"@@failure {message}", file=sys.stderr, flush=True)
+    raise SystemExit(code)
+
+
+# --- Data -----------------------------------------------------------------------------
+
+
+def as_label(value: Any) -> str:
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def load(config: dict[str, Any]):
+    import pandas as pd
+
+    frame = pd.read_csv(INPUT / "data.csv", sep=config.get("separator", ","))
+    frame.columns = [str(c).strip() for c in frame.columns]
+    target = config["target"]
+    before = len(frame)
+    frame = frame[frame[target].notna()]
+    if config["preprocessing"]["missing"] == "drop":
+        frame = frame.dropna()
+    y = frame[target]
+    if config["task"] == "classification":
+        y = y.map(as_label)
+    else:
+        y = y.astype(float)
+    split = config["split"]
+    not_features = {target, *config["drop_columns"]}
+    not_features |= {split[k] for k in ("split_column", "group_column", "time_column") if split[k]}
+    x = frame.drop(columns=[c for c in not_features if c in frame.columns])
+    if x.shape[1] == 0:
+        fail("No feature columns are left.")
+    return frame, x, y, before - len(frame)
+
+
+def make_splits(config, frame, y, seed):
+    """Lists of (fold, train positions, validation positions, test positions)."""
+    import numpy as np
+    from sklearn.model_selection import (
+        GroupShuffleSplit,
+        KFold,
+        StratifiedKFold,
+        train_test_split,
+    )
+
+    s = config["split"]
+    seed = s["split_seed"] if s["split_seed"] is not None else seed
+    rows = np.arange(len(frame))
+    strata = y.to_numpy() if s["stratified"] and config["task"] == "classification" else None
+    method = s["method"]
+    if method == "cross_validation":
+        kind = StratifiedKFold if strata is not None else KFold
+        folds = kind(n_splits=s["folds"], shuffle=True, random_state=seed)
+        return [(i, a, a[:0], b) for i, (a, b) in enumerate(folds.split(rows, strata))]
+    if method == "predefined":
+        column = frame[s["split_column"]].map(as_label).to_numpy()
+        train, test = rows[column == s["train_value"]], rows[column == s["test_value"]]
+    elif method == "group":
+        groups = frame[s["group_column"]].to_numpy()
+        splitter = GroupShuffleSplit(1, test_size=s["test_fraction"], random_state=seed)
+        train, test = next(splitter.split(rows, groups=groups))
+    elif method == "chronological":
+        import pandas as pd
+
+        order = np.argsort(pd.to_datetime(frame[s["time_column"]]).to_numpy(), kind="stable")
+        cut = len(rows) - math.ceil(len(rows) * s["test_fraction"])
+        train, test = order[:cut], order[cut:]
+    else:
+        train, test = train_test_split(
+            rows, test_size=s["test_fraction"], random_state=seed, stratify=strata
+        )
+    if not len(train) or not len(test):
+        fail("The split leaves an empty training or test set.")
+    validation = train[:0]
+    if s["validation_fraction"]:
+        share = s["validation_fraction"] / (1 - s["test_fraction"])
+        train, validation = train_test_split(
+            train,
+            test_size=share,
+            random_state=seed,
+            stratify=strata[train] if strata is not None else None,
+        )
+    return [(0, train, validation, test)]
+
+
+def preprocessor(config, x):
+    """Everything here is fitted on training rows only, inside the pipeline."""
+    from sklearn.compose import ColumnTransformer
+    from sklearn.impute import SimpleImputer
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import (
+        MinMaxScaler,
+        OneHotEncoder,
+        OrdinalEncoder,
+        RobustScaler,
+        StandardScaler,
+    )
+
+    p = config["preprocessing"]
+    numeric = [c for c in x.columns if x[c].dtype.kind in "biuf"]
+    categorical = [c for c in x.columns if c not in numeric]
+    if categorical and p["encoding"] == "none":
+        fail("Text columns need an encoding: " + ", ".join(categorical[:5]))
+    num: list[Any] = []
+    if p["missing"] in {"mean", "median", "most_frequent"}:
+        num.append(("impute", SimpleImputer(strategy=p["missing"])))
+    elif p["missing"] == "zero":
+        num.append(("impute", SimpleImputer(strategy="constant", fill_value=0)))
+    scalers = {"standard": StandardScaler, "minmax": MinMaxScaler, "robust": RobustScaler}
+    if p["scaling"] != "none":
+        num.append(("scale", scalers[p["scaling"]]()))
+    cat: list[Any] = []
+    if p["missing"] in {"mean", "median", "most_frequent", "zero"}:
+        cat.append(("impute", SimpleImputer(strategy="most_frequent")))
+    if p["encoding"] == "one-hot":
+        cat.append(("encode", OneHotEncoder(handle_unknown="ignore", sparse_output=False)))
+    else:
+        cat.append(("encode", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)))
+    parts = []
+    if numeric:
+        parts.append(("numeric", Pipeline(num) if num else "passthrough", numeric))
+    if categorical:
+        parts.append(("categorical", Pipeline(cat), categorical))
+    return ColumnTransformer(parts)
+
+
+# --- Models ---------------------------------------------------------------------------
+
+
+def sklearn_model(config, seed):
+    from sklearn import ensemble, linear_model, naive_bayes, neighbors, neural_network, svm, tree
+
+    classify = config["task"] == "classification"
+    table = {
+        "logistic_regression": (linear_model.LogisticRegression, None),
+        "linear_regression": (None, linear_model.LinearRegression),
+        "ridge": (linear_model.RidgeClassifier, linear_model.Ridge),
+        "random_forest": (ensemble.RandomForestClassifier, ensemble.RandomForestRegressor),
+        "extra_trees": (ensemble.ExtraTreesClassifier, ensemble.ExtraTreesRegressor),
+        "gradient_boosting": (
+            ensemble.GradientBoostingClassifier,
+            ensemble.GradientBoostingRegressor,
+        ),
+        "svm": (svm.SVC, svm.SVR),
+        "knn": (neighbors.KNeighborsClassifier, neighbors.KNeighborsRegressor),
+        "decision_tree": (tree.DecisionTreeClassifier, tree.DecisionTreeRegressor),
+        "naive_bayes": (naive_bayes.GaussianNB, None),
+        "mlp": (neural_network.MLPClassifier, neural_network.MLPRegressor),
+    }
+    kind = table[config["model"]["name"]][0 if classify else 1]
+    if kind is None:
+        fail(f"{config['model']['name']} does not support {config['task']}.")
+    params = dict(config["model"]["parameters"])
+    if "hidden_layer_sizes" in params:
+        params["hidden_layer_sizes"] = tuple(params["hidden_layer_sizes"])
+    if "random_state" in kind().get_params():
+        params["random_state"] = seed
+    return kind(**params)
+
+
+def fit_sklearn(config, x, y, train, _validation, test, seed):
+    from sklearn.pipeline import Pipeline
+
+    pipe = Pipeline([("prepare", preprocessor(config, x)), ("model", sklearn_model(config, seed))])
+    pipe.fit(x.iloc[train], y.iloc[train])
+    model = pipe.named_steps["model"]
+    scores, classes = None, None
+    if config["task"] == "classification":
+        classes = [str(c) for c in model.classes_]
+        if hasattr(model, "predict_proba"):
+            scores = pipe.predict_proba(x.iloc[test])
+    curves = [
+        (i, "training_loss", float(v)) for i, v in enumerate(getattr(model, "loss_curve_", []), 1)
+    ]
+    return pipe, pipe.predict(x.iloc[test]), scores, classes, curves
+
+
+def fit_torch(config, x, y, train, validation, test, seed):
+    import numpy as np
+    import torch
+    from torch import nn
+
+    torch.manual_seed(seed)
+    torch.use_deterministic_algorithms(True)
+    torch.set_num_threads(max(1, int(float(os.environ.get("REPLICALAB_CPUS", "1")))))
+    t = config["training"]
+    classify = config["task"] == "classification"
+    prepare = preprocessor(config, x)
+    blocks = {"train": prepare.fit_transform(x.iloc[train])}
+    blocks["validation"] = prepare.transform(x.iloc[validation]) if len(validation) else None
+    blocks["test"] = prepare.transform(x.iloc[test])
+    tensors = {
+        k: torch.tensor(np.asarray(v), dtype=torch.float32)
+        for k, v in blocks.items()
+        if v is not None
+    }
+    if any(not torch.isfinite(v).all() for v in tensors.values()):
+        fail("Inputs contain missing or infinite values. Choose a missing-value treatment.")
+    classes = sorted(set(y.iloc[train])) if classify else None
+
+    def targets(rows):
+        if classify:
+            unknown = set(y.iloc[rows]) - set(classes)
+            if unknown:
+                fail(f"Classes missing from the training split: {sorted(unknown)}")
+            return torch.tensor([classes.index(v) for v in y.iloc[rows]])
+        return torch.tensor(y.iloc[rows].to_numpy(), dtype=torch.float32).unsqueeze(1)
+
+    layers: list[Any] = []
+    width = tensors["train"].shape[1]
+    for size in t["hidden_layers"]:
+        layers += [nn.Linear(width, size), nn.ReLU()]
+        if t["dropout"]:
+            layers.append(nn.Dropout(t["dropout"]))
+        width = size
+    layers.append(nn.Linear(width, len(classes) if classify else 1))
+    net = nn.Sequential(*layers)
+    optimizers = {
+        "adam": torch.optim.Adam,
+        "adamw": torch.optim.AdamW,
+        "sgd": torch.optim.SGD,
+        "rmsprop": torch.optim.RMSprop,
+    }
+    optimizer = optimizers[t["optimizer"]](
+        net.parameters(), lr=t["learning_rate"], weight_decay=t["weight_decay"]
+    )
+    loss_fn = nn.CrossEntropyLoss() if classify else nn.MSELoss()
+    y_train = targets(train)
+    y_val = targets(validation) if len(validation) else None
+    order = torch.Generator().manual_seed(seed)
+    curves, best, best_state, waited = [], math.inf, None, 0
+    for epoch in range(1, t["epochs"] + 1):
+        net.train()
+        total = 0.0
+        for batch in torch.randperm(len(train), generator=order).split(t["batch_size"]):
+            optimizer.zero_grad()
+            loss = loss_fn(net(tensors["train"][batch]), y_train[batch])
+            if not torch.isfinite(loss):
+                fail(f"Training diverged in epoch {epoch}: the loss is not finite.")
+            loss.backward()
+            optimizer.step()
+            total += loss.item() * len(batch)
+        curves.append((epoch, "training_loss", total / len(train)))
+        if y_val is not None:
+            net.eval()
+            with torch.no_grad():
+                value = loss_fn(net(tensors["validation"]), y_val).item()
+            curves.append((epoch, "validation_loss", value))
+            if t["early_stopping_patience"]:
+                if value < best - 1e-9:
+                    best, waited = value, 0
+                    best_state = {k: v.clone() for k, v in net.state_dict().items()}
+                else:
+                    waited += 1
+                    if waited >= t["early_stopping_patience"]:
+                        progress("training", epoch=epoch, epochs=t["epochs"], stopped_early=True)
+                        break
+        progress("training", epoch=epoch, epochs=t["epochs"])
+    if best_state:
+        net.load_state_dict(best_state)
+    net.eval()
+    with torch.no_grad():
+        out = net(tensors["test"])
+    model = {"prepare": prepare, "layers": str(net), "state": net.state_dict()}
+    if classify:
+        p = torch.softmax(out.double(), dim=1).numpy()
+        return model, np.array([classes[i] for i in p.argmax(axis=1)]), p, classes, curves
+    return model, out.squeeze(1).double().numpy(), None, None, curves
+
+
+# --- Scores (cross-check only) ----------------------------------------------------------
+
+
+def reported_scores(config, y_true, y_pred, scores, classes):
+    from sklearn import metrics as m
+
+    out: dict[str, float] = {}
+    if config["task"] == "regression":
+        out["mse"] = m.mean_squared_error(y_true, y_pred)
+        out["rmse"] = math.sqrt(out["mse"])
+        out["mae"] = m.mean_absolute_error(y_true, y_pred)
+        out["r2"] = m.r2_score(y_true, y_pred)
+        return {k: float(v) for k, v in out.items()}
+    out["accuracy"] = m.accuracy_score(y_true, y_pred)
+    out["balanced_accuracy"] = m.balanced_accuracy_score(y_true, y_pred)
+    out["mcc"] = m.matthews_corrcoef(y_true, y_pred)
+    averages = ["macro", "micro", "weighted"] + (["binary"] if len(classes) == 2 else [])
+    for average in averages:
+        extra = {"pos_label": config["positive_label"]} if average == "binary" else {}
+        for name, fn in (
+            ("precision", m.precision_score),
+            ("recall", m.recall_score),
+            ("f1", m.f1_score),
+        ):
+            out[f"{name}_{average}"] = fn(y_true, y_pred, average=average, zero_division=0, **extra)
+    if scores is not None and len(set(y_true)) == len(classes):
+        if len(classes) == 2:
+            col = classes.index(config["positive_label"])
+            truth = [v == config["positive_label"] for v in y_true]
+            out["roc_auc"] = m.roc_auc_score(truth, scores[:, col])
+            out["pr_auc"] = m.average_precision_score(truth, scores[:, col])
+        else:
+            out["roc_auc"] = m.roc_auc_score(y_true, scores, multi_class="ovr", labels=classes)
+        out["log_loss"] = m.log_loss(y_true, scores, labels=classes)
+    return {k: float(v) for k, v in out.items()}
+
+
+# --- Entry points -----------------------------------------------------------------------
+
+
+def run_template(config: dict[str, Any], seed: int) -> None:
+    import joblib
+    import numpy as np
+
+    progress("loading")
+    frame, x, y, dropped = load(config)
+    splits = make_splits(config, frame, y, seed)
+    fit = fit_torch if config["framework"] == "pytorch" else fit_sklearn
+    rows, curves, split_record, per_fold, classes = [], [], [], [], None
+    started = time.perf_counter()
+    model = None
+    for number, (fold, train, validation, test) in enumerate(splits, 1):
+        progress("fitting", fold=number, folds=len(splits))
+        model, predicted, scores, classes, history = fit(
+            config, x, y, train, validation, test, seed
+        )
+        truth = y.iloc[test].to_numpy()
+        predicted = np.asarray(predicted)
+        if config["task"] == "regression" and not np.isfinite(predicted.astype(float)).all():
+            fail("The model predicted NaN or infinite values.")
+        per_fold.append(reported_scores(config, truth, predicted, scores, classes))
+        curves += [(fold, *point) for point in history]
+        source = frame.index.to_numpy()
+        split_record.append(
+            {
+                "fold": fold,
+                "train": source[train].tolist(),
+                "validation": source[validation].tolist(),
+                "test": source[test].tolist(),
+            }
+        )
+        for i, row in enumerate(test):
+            extra = [repr(float(v)) for v in scores[i]] if scores is not None else []
+            value = predicted[i]
+            shown = value if config["task"] == "classification" else repr(float(value))
+            actual = truth[i] if config["task"] == "classification" else repr(float(truth[i]))
+            rows.append([int(source[row]), fold, actual, shown, *extra])
+    progress("saving")
+    has_scores = len(rows[0]) > 4
+    header = ["row", "fold", "y_true", "y_pred"]
+    header += [f"score_{i}" for i in range(len(classes))] if has_scores and classes else []
+    with (OUTPUT / "predictions.csv").open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(header)
+        writer.writerows(rows)
+    if curves:
+        with (OUTPUT / "curves.csv").open("w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(["fold", "step", "name", "value"])
+            writer.writerows(curves)
+    write_json("split.json", split_record)
+    shared = set.intersection(*(set(s) for s in per_fold))
+    write_json(
+        "metrics.json",
+        {
+            "metrics": {k: float(np.mean([s[k] for s in per_fold])) for k in sorted(shared)},
+            "per_fold": per_fold,
+            "classes": classes,
+            "rows_dropped": dropped,
+            "features": list(x.columns),
+            "fit_seconds": round(time.perf_counter() - started, 4),
+            "source": "template",
+        },
+    )
+    joblib.dump(model, OUTPUT / "model.joblib")
+
+
+def run_repository(config: dict[str, Any], seed: int) -> None:
+    source = Path(os.environ.get("TMPDIR", "/tmp")) / "source"  # noqa: S108
+    shutil.copytree(INPUT / "source", source)
+    entry = (source / config["entrypoint"]).resolve()
+    if not entry.is_relative_to(source.resolve()) or not entry.is_file():
+        fail("The entry point does not exist in this snapshot.")
+    values = {"{seed}": str(seed), "{data}": str(INPUT / "data.csv"), "{output}": str(OUTPUT)}
+    args = []
+    for a in config["arguments"]:
+        for k, v in values.items():
+            a = a.replace(k, v)
+        args.append(a)
+    progress("running repository code")
+    env = dict(
+        os.environ,
+        REPLICALAB_SEED=str(seed),
+        REPLICALAB_DATA=values["{data}"],
+        REPLICALAB_OUTPUT=str(OUTPUT),
+    )
+    done = subprocess.run([sys.executable, str(entry), *args], cwd=source, env=env, check=False)
+    if done.returncode:
+        fail(f"The repository script ended with exit code {done.returncode}.", done.returncode)
+    if not (OUTPUT / "predictions.csv").is_file() and not (OUTPUT / "metrics.json").is_file():
+        fail("The script finished but wrote neither predictions.csv nor metrics.json.")
+
+
+def usage() -> None:
+    import resource
+
+    own, children = (
+        resource.getrusage(w) for w in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN)
+    )
+    unit = 1024 * 1024 if sys.platform == "darwin" else 1024
+    cpu = own.ru_utime + own.ru_stime + children.ru_utime + children.ru_stime
+    peak = max(own.ru_maxrss, children.ru_maxrss) / unit
+    line = {"cpu_seconds": round(cpu, 3), "peak_memory_mb": round(peak, 1)}
+    print("@@usage " + json.dumps(line), flush=True)
+
+
+def main() -> None:
+    seed = int(sys.argv[1])
+    config = json.loads((INPUT / "config.json").read_text())
+    environment()
+    try:
+        if config["framework"] == "repository":
+            run_repository(config, seed)
+        else:
+            run_template(config, seed)
+        progress("done")
+    finally:
+        usage()
+
+
+if __name__ == "__main__":
+    main()

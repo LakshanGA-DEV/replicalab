@@ -1,0 +1,342 @@
+"""The complete journey over HTTP with real runs, and what must not be possible on the way."""
+
+import json
+
+import pytest
+
+from replicalab.db.models import (
+    AuditEvent,
+    Experiment,
+    ExperimentRun,
+    ImmutableRecordError,
+    Methodology,
+    Protocol,
+    VerificationResult,
+)
+from replicalab.db.session import session_scope
+from replicalab.demo import fixture
+from replicalab.services import audit
+
+
+def test_from_paper_to_report(lab):
+    paper = lab.paper()
+    assert paper["state"] == "REVIEW_REQUIRED" and paper["page_count"] == 2
+    detail = lab.ok("GET", f"/papers/{paper['id']}")
+    assert [h["to_state"] for h in detail["history"]] == [
+        "PROCESSING",
+        "EXTRACTING",
+        "REVIEW_REQUIRED",
+    ]
+    m = lab.ok("GET", "/methodologies/latest")
+    field = next(f for f in m["fields"] if f["key"] == "hp.n_estimators")
+    assert (
+        field["value"] == 200
+        and field["evidence"]["page"] == 1
+        and "Table 1" in field["evidence"]["location"]
+    )
+    assert m["audit"]["quotes_missing"] == 0 and m["audit"]["quotes_checked"] > 15
+    lab.approve()
+    data = lab.dataset()
+    assert data["compatible"] is True
+    snapshot = lab.ok(
+        "POST",
+        "/repositories/upload",
+        201,
+        files={"file": ("code.zip", lab.files["zip"], "application/zip")},
+    )
+    assert snapshot["comparison"]["mismatches"] == 1
+    protocol = lab.protocol()
+    exp = lab.experiment(data["id"])
+    assert (
+        exp["state"] == "APPROVAL_REQUIRED"
+        and exp["plan"]["origins"]["split.test_fraction"]["origin"] == "PAPER"
+    )
+    assert exp["plan"]["origins"]["seeds"]["origin"] == "USER"
+    done = lab.run(exp, protocol)
+    assert done["state"] == "COMPLETED"
+    assert [h["to_state"] for h in done["history"]] == [
+        "VALIDATING", "APPROVAL_REQUIRED", "QUEUED", "PROVISIONING", "PREPARING", "RUNNING", "COLLECTING", "EVALUATING", "COMPLETED"]  # fmt: skip
+    run = done["runs"][0]
+    accuracy = next(x for x in run["metrics"] if x["metric"] == "accuracy")
+    assert (
+        accuracy["source"] == "predictions" and accuracy["agrees"] is True and accuracy["n"] == 400
+    )
+    assert {a["kind"] for a in run["artifacts"]} >= {
+        "predictions",
+        "metrics",
+        "split",
+        "environment",
+        "model",
+    }
+    v = lab.ok("GET", "/verifications")[0]
+    assert v["outcome"] == "REPRODUCED" and v["audit_verdict"] == "CONFIRMED"
+    assert all(x["present"] or x["optional"] for x in v["lineage"])
+    published = fixture.PUBLISHED["Random forest"]["accuracy"][0]
+    assert v["comparisons"][0]["published"] == published
+    report = lab.ok("POST", "/reports", 201, json={"verification_id": v["id"]})
+    html = lab.ok("GET", f"/reports/{report['id']}/html").text
+    assert "Reproduced" in html and "Synthetic" in html and "<script" not in html
+    pdf = lab.ok("GET", f"/reports/{report['id']}/pdf")
+    assert pdf.content.startswith(b"%PDF")
+    manifest = lab.ok("GET", f"/verifications/{v['id']}/manifest")
+    assert (
+        manifest["schema"] == "replicalab.manifest/1"
+        and manifest["dataset"]["sha256"] == data["digest"]
+    )
+    assert manifest["experiment"]["config_sha256"] == exp["config_digest"]
+    graph = lab.ok("GET", "/graph")
+    kinds = {n["kind"] for n in graph["nodes"]}
+    assert kinds >= {
+        "paper",
+        "dataset",
+        "model",
+        "published",
+        "reproduced",
+        "execution",
+        "repository",
+    }
+    ids = {n["id"] for n in graph["nodes"]}
+    assert all(e["source"] in ids and e["target"] in ids for e in graph["edges"])
+    chain = lab.ok("GET", "/audit/verify")
+    assert chain["intact"] and chain["events"] > 10
+    overview = lab.ok("GET", "/overview")
+    assert [s["state"] for s in overview["steps"]] == ["done"] * 5
+    curves = lab.ok("GET", f"/experiments/{exp['id']}/diagnostics", params={"run_id": run["id"]})
+    assert (
+        sum(map(sum, curves["confusion"])) == 400
+        and curves["roc"][0] == [0, 0]
+        and curves["roc"][-1] == [1, 1]
+    )
+    for path in (
+        "/dashboard",
+        "/evaluation",
+        "/agents",
+        "/agents/runs",
+        "/reports",
+        "/experiments",
+        "/system",
+        "/notifications",
+    ):
+        lab.c.ok("GET", path)
+    export = lab.ok("GET", "/export")
+    assert export.content[:2] == b"PK"
+
+
+def test_nothing_runs_without_approval_and_a_locked_protocol(lab):
+    lab.paper()
+    data = lab.dataset()
+    lab.ok(
+        "POST", "/experiments/draft", 409, json={"dataset_version_id": data["id"]}
+    )  # Methodology not approved.
+    lab.approve()
+    exp = lab.experiment(data["id"])
+    assert lab.work() == 0
+    open_protocol = lab.protocol(lock=False)
+    r = lab.ok(
+        "POST", f"/experiments/{exp['id']}/approve", 409, json={"protocol_id": open_protocol["id"]}
+    )
+    assert r["error"]["code"] == "protocol_not_locked"
+    lab.ok("POST", f"/protocols/{open_protocol['id']}/lock")
+    more = lab.protocol(required_runs=5)
+    r = lab.ok("POST", f"/experiments/{exp['id']}/approve", 409, json={"protocol_id": more["id"]})
+    assert r["error"]["code"] == "too_few_runs"
+    lab.ok("POST", f"/experiments/{exp['id']}/approve", json={"protocol_id": open_protocol["id"]})
+
+
+def test_repeated_requests_do_not_repeat_work(lab):
+    data = lab.ready()
+    d = lab.ok("POST", "/experiments/draft", json={"dataset_version_id": data["id"]})
+    body = {"config": d["config"], "dataset_version_id": data["id"], "idempotency_key": "click-1"}
+    a, b = (lab.ok("POST", "/experiments", 201, json=body) for _ in range(2))
+    assert a["id"] == b["id"]
+    p = lab.protocol()
+    for _ in range(3):
+        lab.ok(
+            "POST",
+            f"/experiments/{a['id']}/approve",
+            json={"protocol_id": p["id"], "accept_cost": True},
+        )
+    fresh = lab.ok("GET", f"/experiments/{a['id']}")
+    assert len(fresh["runs"]) == len(d["config"]["seeds"]) and fresh["queue_position"] == 1
+
+
+def test_duplicate_files_are_recognised(lab):
+    lab.paper()
+    r = lab.ok(
+        "POST",
+        "/papers/upload",
+        409,
+        files={"file": ("again.pdf", lab.files["paper"], "application/pdf")},
+    )
+    assert r["error"]["code"] == "duplicate_paper"
+
+
+def test_corrections_make_versions_and_keep_the_paper_value(lab):
+    lab.paper()
+    first = lab.ok("GET", "/methodologies/latest")
+    second = lab.ok("POST", "/methodologies/revise", 201, json={
+        "base_id": first["id"], "changes": [{"key": "hp.max_depth", "value": 12, "explanation": "Appendix"}, {"key": "seeds", "value": [1, 2]}],
+        "note": "Checked the appendix"})  # fmt: skip
+    f = {x["key"]: x for x in second["fields"]}
+    assert second["version"] == 2 and f["hp.max_depth"]["value"] == 12
+    assert f["hp.max_depth"]["state"] == "USER_SUPPLIED" and f["hp.max_depth"]["paper_value"] == 10
+    old = lab.ok("GET", f"/methodologies/{first['id']}")
+    assert next(x for x in old["fields"] if x["key"] == "hp.max_depth")["value"] == 10
+    r = lab.ok("POST", "/methodologies/revise", 409, json={"base_id": first["id"], "changes": []})
+    assert r["error"]["code"] == "stale_version"
+    lab.ok(
+        "POST",
+        "/methodologies/revise",
+        422,
+        json={"base_id": second["id"], "changes": [{"key": "test_fraction", "value": 20}]},
+    )
+    lab.ok("POST", f"/methodologies/{first['id']}/approve", 409)
+
+
+def test_changing_a_setting_is_a_new_experiment_with_a_visible_origin(lab):
+    data = lab.ready()
+    done = lab.run(lab.experiment(data["id"]), lab.protocol())
+    d = lab.ok("POST", "/experiments/draft", json={"dataset_version_id": data["id"]})
+    config = d["config"] | {
+        "seeds": [0, 1, 2],
+        "split": d["config"]["split"] | {"test_fraction": 0.4},
+    }
+    second = lab.ok("POST", "/experiments", 201, json={"config": config, "dataset_version_id": data["id"],
+                                                       "parent_id": done["id"], "change_note": "Larger test set"})  # fmt: skip
+    origin = second["plan"]["origins"]["split.test_fraction"]
+    assert origin == {
+        "origin": "USER",
+        "value": 0.4,
+        "paper_value": 0.2,
+        "note": "Changed from 0.2.",
+    }
+    second = lab.run(second, lab.ok("GET", "/protocols")[0])
+    assert lab.ok("GET", "/verifications")[0]["outcome"] == "PARTIALLY_REPRODUCED"
+    assert lab.ok("GET", f"/experiments/{done['id']}")["config"]["split"]["test_fraction"] == 0.2
+    c = lab.ok("POST", "/experiments/compare", json={"experiment_ids": [done["id"], second["id"]]})
+    assert [x["path"] for x in c["differences"]] == ["split.test_fraction"]
+    tested = c["metrics"][0]["experiments"][1]["test"]
+    assert tested["test"] == "Welch t test" or not tested["ok"]  # Different splits are not paired.
+
+
+def test_protocols_written_after_results_are_marked(lab):
+    data = lab.ready()
+    lab.run(lab.experiment(data["id"]), lab.protocol())
+    later = lab.protocol(tolerance=0.5)
+    assert later["results_seen"] is True
+    lab.run(lab.experiment(data["id"]), later)
+    assert any("exploratory" in x for x in lab.ok("GET", "/verifications")[0]["limitations"])
+
+
+def test_protocol_values_must_come_from_the_methodology(lab):
+    lab.ready()
+    target = {
+        "metric": "accuracy",
+        "published_metric": "accuracy",
+        "published_value": 0.42,
+        "tolerance": 0.01,
+    }
+    r = lab.ok("POST", "/protocols", 422, json={"definition": {"metrics": [target]}})
+    assert r["error"]["code"] == "unknown_published_value"
+
+
+@pytest.mark.parametrize("change", [
+    {"model": {"name": "rm -rf"}}, {"model": {"parameters": {"n_jobs": 64}}}, {"seeds": [1, 1]}, {"seeds": []},
+    {"split": {"test_fraction": 1.5}}, {"framework": "shell"}, {"unknown": 1}, {"target": ""},
+    {"framework": "repository", "entrypoint": "../../etc/passwd.py"}])  # fmt: skip
+def test_invalid_configurations_are_not_stored(lab, change):
+    data = lab.ready()
+    kw = dict(change)
+    seeds = kw.pop("seeds", (0, 1, 2))
+    lab.experiment(data["id"], seeds=seeds, status=422, **kw)
+    assert lab.ok("GET", "/experiments") == []
+
+
+def test_history_cannot_be_rewritten(lab):
+    data = lab.ready()
+    exp = lab.run(lab.experiment(data["id"]), lab.protocol())
+    changes = [
+        (Experiment, exp["id"], "config", {"x": 1}), (ExperimentRun, exp["runs"][0]["id"], "reported_metrics", {}),
+        (Protocol, exp["protocol_id"], "definition", {}), (Methodology, exp["methodology_id"], "version", 9),
+        (VerificationResult, lab.ok("GET", "/verifications")[0]["id"], "outcome", "REPRODUCED!"),
+    ]  # fmt: skip
+    for model, key, attribute, value in changes:
+        with pytest.raises(ImmutableRecordError), session_scope() as db:
+            setattr(db.get(model, key), attribute, value)
+
+
+def test_tampering_with_the_audit_trail_is_found(lab):
+    from sqlalchemy import update
+
+    lab.paper()
+    with session_scope() as db:
+        assert audit.verify_chain(db, lab.id)["intact"]
+        db.execute(
+            update(AuditEvent)
+            .where(AuditEvent.project_id == lab.id, AuditEvent.sequence == 2)
+            .values(summary="Nothing happened")
+        )
+    got = lab.ok("GET", "/audit/verify")
+    assert not got["intact"] and got["broken_at"] == 2
+
+
+def test_audit_challenges_a_forged_result(lab):
+    """Someone with database access changes a stored metric. The auditor recomputes it."""
+    from sqlalchemy import update
+
+    from replicalab.db.models import EvaluationResult
+    from replicalab.services import verification
+
+    data = lab.ready()
+    exp = lab.run(lab.experiment(data["id"]), lab.protocol())
+    with session_scope() as db:
+        db.execute(
+            update(EvaluationResult)
+            .where(EvaluationResult.metric == "accuracy")
+            .values(value=0.8972)
+        )
+        v = verification.verify_and_audit(db, exp["id"])
+        assert v.audit_verdict == "CHALLENGED"
+        assert any("does not match" in f["title"] for f in v.audit_findings)
+
+
+def test_reviews_and_comments(lab, new_user):
+    lab.paper()
+    m = lab.ok("GET", "/methodologies/latest")
+    reviewer = new_user("Reviewer")
+    body = {
+        "reviewer_id": reviewer.user["id"],
+        "subject_type": "methodology",
+        "subject_id": m["id"],
+    }
+    lab.ok("POST", "/reviews", 409, json=body)
+    lab.ok("POST", "/invitations", 201, json={"email": reviewer.user["email"], "role": "REVIEWER"})
+    reviewer.ok("POST", f"/invitations/{reviewer.ok('GET', '/invitations')[0]['id']}/accept")
+    review = lab.ok("POST", "/reviews", 201, json=body)[0]
+    path = f"{lab.root}/reviews/{review['id']}"
+    lab.ok(
+        "POST", f"/reviews/{review['id']}", 404, json={"decision": "APPROVED"}
+    )  # Not the reviewer.
+    done = reviewer.ok(
+        "POST", path, json={"decision": "CHANGES_REQUESTED", "feedback": "Check Table 1"}
+    )
+    assert done[0]["feedback"] == "Check Table 1"
+    reviewer.ok("POST", path, 409, json={"decision": "APPROVED"})
+    assert reviewer.ok("GET", "/notifications")["total"] >= 1
+
+
+def test_deleting_a_project_needs_its_name(lab):
+    lab.ok("DELETE", "", 409, params={"confirm": "wrong"})
+    lab.ok("DELETE", "", 204, params={"confirm": "Pump study"})
+    lab.ok("GET", "", 404)
+    assert lab.c.ok("GET", "/projects")["total"] == 0
+
+
+def test_demo_project_starts_unapproved(client, work):
+    p = client.ok("POST", "/projects/demo", 201)
+    assert p["is_demo"]
+    work()
+    overview = client.ok("GET", f"/projects/{p['id']}/overview")
+    assert [s["state"] for s in overview["steps"]] == ["done", "current", "done", "todo", "todo"]
+    assert overview["paper"]["is_synthetic"] and overview["repository"]["mismatches"] == 1
+    json.dumps(overview)
