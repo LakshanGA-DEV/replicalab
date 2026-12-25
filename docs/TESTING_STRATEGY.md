@@ -55,6 +55,7 @@ development set fails a test, and the held-out set is never used for that.
 | Browser journeys against the compose installation | 4 passed |
 | ruff, mypy strict, ESLint, TypeScript | No findings |
 | pip-audit, npm audit | One accepted finding, none |
+| CI on GitHub: Python 3.12, PostgreSQL 17, official images | All four jobs passed |
 | Restore drill, PostgreSQL | 65 files and all rows identical |
 
 ## Not run

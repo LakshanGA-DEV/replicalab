@@ -48,5 +48,5 @@ one that the paper describes, and the decision says so.
   with ReplicaLab yet.**
 - Outside services were not called by the tests.
 - The compose installation was tested with PostgreSQL 16 and base images that were built locally,
-  because the image registry was not reachable from the development machine. The CI builds it with the
-  official images and PostgreSQL 17.
+  because the image registry was not reachable from the development machine. The CI also
+  built and started it with the official images and PostgreSQL 17 on GitHub, but runs no experiment there.

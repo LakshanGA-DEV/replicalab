@@ -153,7 +153,7 @@ Priority: P0 essential, P1 advanced, P2 platform. `journey` and `screens` are th
 | R10 | Attacks by a repository | P0 | `execution/sandbox` | `test_hostile_code_reaches_nothing` | No outside test | VERIFIED COMPLETE |
 | R8 | Failure analysis with recovery | P0 | all | [REPLICALAB_FAILURE_MODE_ANALYSIS.md](REPLICALAB_FAILURE_MODE_ANALYSIS.md) | Database and storage outage not forced | PARTIALLY IMPLEMENTED |
 | G8.1 | Four environments | P1 | `core/config` | `test_production_settings_are_strict` | | VERIFIED COMPLETE |
-| G8.2 | CI for all listed checks | P1 | `.github/workflows` | CI run on GitHub | | IMPLEMENTED, NOT VERIFIED |
+| G8.2 | CI for all listed checks | P1 | `.github/workflows` | All four jobs passed on GitHub on 25 December 2026 | Does not deploy | VERIFIED COMPLETE |
 | G8.3a | Vulnerabilities, lock files, component list | P1 | `Makefile` | `make audit`, `make sbom` | One accepted finding | VERIFIED COMPLETE |
 | G8.3b | Scan of container images | P1 | | | | NOT IMPLEMENTED |
 | G8.4 | Health, times, errors, queue, workers, storage, providers | P1 | `core/observability` | `test_health_and_metrics` | No alerts of its own | VERIFIED COMPLETE |
