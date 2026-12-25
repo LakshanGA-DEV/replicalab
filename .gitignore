@@ -27,3 +27,5 @@ backups/
 .DS_Store
 *.exe
 *.log
+test-results/
+playwright-report/

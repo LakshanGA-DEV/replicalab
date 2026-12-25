@@ -1,0 +1,162 @@
+@import "tailwindcss";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@xyflow/react/dist/style.css";
+
+/*
+ * Aurora Voltage. Each neon has one meaning:
+ *   violet  what you can act on
+ *   magenta what waits for a person
+ *   orange  what the paper says
+ *   blue    what the platform measured
+ * Status colors (good, warn, bad, idle) are separate and always come with an icon or a word.
+ */
+@theme inline {
+  --font-display: "Space Grotesk Variable", "Space Grotesk", sans-serif;
+  --font-sans: "Inter Variable", Inter, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", monospace;
+  --color-void: var(--void);
+  --color-nebula: var(--nebula);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-mist: var(--mist);
+  --color-slate: var(--slate);
+  --color-violet: var(--violet);
+  --color-magenta: var(--magenta);
+  --color-orange: var(--orange);
+  --color-blue: var(--blue);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-idle: var(--idle);
+  --color-on-violet: var(--on-violet);
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  color-scheme: dark;
+  --void: #090716;
+  --nebula: #120d25;
+  --surface: #1b1433;
+  --raised: #251c43;
+  --line: rgb(184 174 207 / 0.13);
+  --line-strong: rgb(184 174 207 / 0.26);
+  --ink: #f5f3fc;
+  --mist: #b8aecf;
+  --slate: #948db0; /* Muted Slate #77718E, lifted until small text passes 4.5:1 */
+  --violet: #a855f7;
+  --violet-text: #c79bff;
+  --violet-fill: #9333ea;
+  --on-violet: #ffffff;
+  --magenta: #ff3dab;
+  --magenta-text: #ff7cc6;
+  --orange: #ff873d;
+  --blue: #66d9ff;
+  --good: #34d399;
+  --warn: #fbbf24;
+  --bad: #ff8080;
+  --idle: #a5a0b8;
+  --glow: 168 85 247;
+  --field: 1;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --void: #f6f4fc;
+  --nebula: #ece8f7;
+  --surface: #ffffff;
+  --raised: #f3effc;
+  --line: rgb(64 44 112 / 0.14);
+  --line-strong: rgb(64 44 112 / 0.3);
+  --ink: #1a1230;
+  --mist: #51476e;
+  --slate: #675e82;
+  --violet: #8b2fe0;
+  --violet-text: #7620c9;
+  --violet-fill: #7e22ce;
+  --magenta: #c4147a;
+  --magenta-text: #b0116c;
+  --orange: #b9480b;
+  --blue: #0b69a8;
+  --good: #03694c;
+  --warn: #8f5203;
+  --bad: #c02626;
+  --idle: #5f5a72;
+  --field: 0.28;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--void);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
+  p { text-wrap: pretty; }
+  ::selection { background: rgb(var(--glow) / 0.4); }
+  :focus-visible { outline: 2px solid var(--violet-text); outline-offset: 2px; border-radius: 4px; }
+  summary { padding-block: 0.25rem; }
+  button:not(:disabled), [role="button"], summary, select { cursor: pointer; }
+  * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  dialog { color: inherit; margin: auto; }
+  dialog::backdrop { background: rgb(5 3 14 / 0.7); }
+}
+
+/* One light field behind the application, brightest where the page begins. */
+.aurora::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--field);
+  background:
+    radial-gradient(60rem 26rem at 78% -12rem, rgb(168 85 247 / 0.22), transparent 70%),
+    radial-gradient(38rem 20rem at 30% -14rem, rgb(255 61 171 / 0.1), transparent 70%);
+}
+
+/* Glow levels: rest has none; hover, active and selected get progressively more. */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.lift { transition: border-color 180ms, box-shadow 180ms; }
+.lift:hover { border-color: rgb(var(--glow) / 0.55); box-shadow: 0 0 22px -8px rgb(var(--glow) / 0.6); }
+.selected { border-color: var(--violet); box-shadow: 0 0 26px -6px rgb(var(--glow) / 0.65); }
+.primary { background: var(--violet-fill); color: var(--on-violet); transition: box-shadow 180ms, filter 180ms; }
+.primary:hover:not(:disabled) { box-shadow: 0 0 22px -4px rgb(var(--glow) / 0.85); filter: brightness(1.08); }
+.primary:active:not(:disabled) { filter: brightness(0.94); }
+
+.tnum { font-variant-numeric: tabular-nums; }
+.link { color: var(--violet-text); text-underline-offset: 3px; }
+.link:hover { text-decoration: underline; }
+
+/* Scientific plots sit on white in both themes. */
+.plot { background: #fff; color: #1c1830; border-radius: var(--radius-md); }
+.plot text { font-family: var(--font-sans); }
+
+.skeleton { background: linear-gradient(90deg, var(--raised), var(--line-strong), var(--raised)); background-size: 200% 100%; animation: sweep 1.6s linear infinite; border-radius: 6px; }
+@keyframes sweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes rise { from { opacity: 0; translate: 0 6px; } }
+@keyframes travel { to { stroke-dashoffset: 0; } }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(102 217 255 / 0.5); } 100% { box-shadow: 0 0 0 8px rgb(102 217 255 / 0); } }
+dialog[open] { animation: rise 180ms var(--ease-out); }
+.live-dot { animation: pulse-ring 1.6s ease-out infinite; }
+
+.react-flow { --xy-background-color: transparent; --xy-edge-stroke: var(--line-strong); --xy-controls-button-background-color: var(--raised); --xy-controls-button-color: var(--ink); --xy-controls-button-background-color-hover: var(--surface); --xy-controls-button-border-color: var(--line); --xy-minimap-background-color: var(--nebula); --xy-attribution-background-color: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+@media (forced-colors: active) { .primary, .selected { border: 2px solid ButtonText; } }

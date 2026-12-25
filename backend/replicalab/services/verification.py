@@ -318,6 +318,19 @@ def build_manifest(db: Session, v: VerificationResult) -> dict[str, Any]:
 # --- Comparing experiments -----------------------------------------------------------------
 
 
+def _same_test_rows(a: Experiment, b: Experiment) -> bool:
+    """True when equal seeds give both experiments the same test rows, so runs form pairs.
+
+    The authors' code makes its own split. The split in our configuration says nothing about it.
+    """
+    x, y = a.config, b.config
+    if "repository" in {x["framework"], y["framework"]}:
+        same = ("framework", "entrypoint", "arguments")
+        return a.snapshot_id == b.snapshot_id and all(x[k] == y[k] for k in same)
+    drops = [c["preprocessing"]["missing"] == "drop" for c in (x, y)]
+    return x["split"] == y["split"] and x["target"] == y["target"] and drops[0] == drops[1]
+
+
 def compare_experiments(db: Session, project_id: str, ids: list[str]) -> dict[str, Any]:
     exps = [e for i in ids if (e := db.get(Experiment, i)) and e.project_id == project_id]
     if len(exps) != len(ids):
@@ -346,6 +359,11 @@ def compare_experiments(db: Session, project_id: str, ids: list[str]) -> dict[st
         notes.append(
             "The experiments use different data, so their scores are shown but not tested."
         )
+    if len({e.config["framework"] == "repository" for e in exps}) > 1:
+        notes.append(
+            "One of the experiments runs the authors' code, which splits the data itself. Its runs "
+            "are compared as independent samples."
+        )
     metrics_ = []
     for key in [k for k in METRICS if k in shared]:
         entry: dict[str, Any] = {"metric": key, "label": METRICS[key].name,
@@ -356,8 +374,9 @@ def compare_experiments(db: Session, project_id: str, ids: list[str]) -> dict[st
             test = None
             if e is not base and same_data:
                 common = sorted(set(by_seed) & set(table[base.id][key]))
-                paired = (base.config["split"] == e.config["split"]
-                          and len(common) == len(by_seed) == len(table[base.id][key]))  # fmt: skip
+                paired = _same_test_rows(base, e) and (
+                    len(common) == len(by_seed) == len(table[base.id][key])
+                )
                 test = (
                     stats.paired([by_seed[s] for s in common], [table[base.id][key][s] for s in common])
                     if paired

@@ -51,7 +51,7 @@ def agent_runs(
 
 
 @router.get("/evaluation", tags=["Evaluation"])
-def evaluation(user: CurrentUser, db: Db) -> dict[str, Any]:
+def evaluation(user: CurrentUser, db: Db) -> sc.LabOut:
     """Measured results only. An empty list means that no evaluation has been run."""
     runs = db.scalars(select(BenchmarkRun).order_by(BenchmarkRun.created_at.desc()).limit(40))
     A = AgentExecution
@@ -70,11 +70,11 @@ def evaluation(user: CurrentUser, db: Db) -> dict[str, Any]:
     U = UsageRecord
     llm = db.execute(select(func.sum(U.requests), func.sum(U.input_tokens + U.output_tokens), func.sum(U.estimated_cost))
                      .where(U.kind == "llm", U.project_id.in_(visible))).one()  # fmt: skip
-    return {
-        "benchmarks": [sc.BenchmarkOut.model_validate(r).model_dump() for r in runs],
-        "agents": sorted(table.values(), key=lambda r: r["agent"]),
-        "llm": {"requests": int(llm[0] or 0), "tokens": int(llm[1] or 0), "estimated_cost": llm[2]},
-    }
+    return sc.LabOut(
+        benchmarks=[sc.BenchmarkOut.model_validate(r) for r in runs],
+        agents=sorted(table.values(), key=lambda r: r["agent"]),
+        llm={"requests": int(llm[0] or 0), "tokens": int(llm[1] or 0), "estimated_cost": llm[2]},
+    )
 
 
 @router.get("/system", tags=["System"])

@@ -65,12 +65,12 @@ def chart_svg(r: dict[str, Any]) -> str:
                          f'text-anchor="{anchor}">{_tick(v, p["is_fraction"])}</text>')  # fmt: skip
         for v in p["values"]:
             parts.append(
-                f'<circle cx="{x(v)}" cy="{y}" r="3" fill="none" stroke="#6d28d9" opacity="0.6"/>'
+                f'<circle cx="{x(v)}" cy="{y}" r="3" fill="none" stroke="#0b69a8" opacity="0.6"/>'
             )
         if p["ci"]:
             parts.append(f'<line x1="{x(p["ci"][0])}" x2="{x(p["ci"][1])}" y1="{y}" y2="{y}" '
-                         'stroke="#6d28d9" stroke-width="2"/>')  # fmt: skip
-        parts.append(f'<circle cx="{x(p["reproduced"])}" cy="{y}" r="5" fill="#6d28d9"/>')
+                         'stroke="#0b69a8" stroke-width="2"/>')  # fmt: skip
+        parts.append(f'<circle cx="{x(p["reproduced"])}" cy="{y}" r="5" fill="#0b69a8"/>')
         parts.append(f'<line x1="{x(p["published"])}" x2="{x(p["published"])}" y1="{y - 13}" y2="{y + 13}" '
                      'stroke="#c2410c" stroke-width="2.5"/>')  # fmt: skip
     parts.append(
@@ -317,7 +317,7 @@ def _chart_pdf(r: dict[str, Any], width: float) -> Any:
         return None
     row, left = 40, 92
     d = Drawing(width, row * len(panels) + 6)
-    purple, orange = HexColor("#6d28d9"), HexColor("#c2410c")
+    blue, orange = HexColor("#0b69a8"), HexColor("#c2410c")
     for i, p in enumerate(panels):
         y = row * (len(panels) - i) - 14
 
@@ -336,10 +336,10 @@ def _chart_pdf(r: dict[str, Any], width: float) -> Any:
             d.add(String(x(v), y - 19, _tick(v, p["is_fraction"]), fontName="Body", fontSize=6.8,
                          textAnchor=anchor, fillColor=HexColor("#5b5672")))  # fmt: skip
         for v in p["values"]:
-            d.add(Circle(x(v), y, 2, fillColor=None, strokeColor=purple, strokeWidth=0.6))
+            d.add(Circle(x(v), y, 2, fillColor=None, strokeColor=blue, strokeWidth=0.6))
         if p["ci"]:
-            d.add(Line(x(p["ci"][0]), y, x(p["ci"][1]), y, strokeColor=purple, strokeWidth=1.4))
-        d.add(Circle(x(p["reproduced"]), y, 3.2, fillColor=purple, strokeColor=None))
+            d.add(Line(x(p["ci"][0]), y, x(p["ci"][1]), y, strokeColor=blue, strokeWidth=1.4))
+        d.add(Circle(x(p["reproduced"]), y, 3.2, fillColor=blue, strokeColor=None))
         d.add(
             Line(
                 x(p["published"]),

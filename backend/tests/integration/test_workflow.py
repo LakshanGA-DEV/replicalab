@@ -16,6 +16,7 @@ from replicalab.db.models import (
 from replicalab.db.session import session_scope
 from replicalab.demo import fixture
 from replicalab.services import audit
+from replicalab.services.verification import _same_test_rows
 
 
 def test_from_paper_to_report(lab):
@@ -217,6 +218,55 @@ def test_changing_a_setting_is_a_new_experiment_with_a_visible_origin(lab):
     assert [x["path"] for x in c["differences"]] == ["split.test_fraction"]
     tested = c["metrics"][0]["experiments"][1]["test"]
     assert tested["test"] == "Welch t test" or not tested["ok"]  # Different splits are not paired.
+
+
+def test_the_plan_names_what_the_paper_states_but_the_template_cannot_use(lab):
+    lab.paper()
+    m = lab.ok("GET", "/methodologies/latest")
+    lab.ok("POST", "/methodologies/revise", 201, json={
+        "base_id": m["id"], "changes": [{"key": "hp.warm_restarts", "value": 3}]})  # fmt: skip
+    lab.approve()
+    data = lab.dataset()
+    d = lab.ok("POST", "/experiments/draft", json={"dataset_version_id": data["id"]})
+    unused = "The paper sets warm_restarts to 3. The random forest template has no such parameter, so it is not used."
+    seeds = "The paper does not state its seeds. Seeds 0 to 9 are used."
+    assert d["gaps"] == [unused, seeds]
+    assert d["models"]["random_forest"]["max_features"]["choices"] == ["sqrt", "log2"]
+    e = lab.ok("POST", "/experiments", 201, json={"config": d["config"] | {"seeds": [3, 4, 5]},
+                                                  "dataset_version_id": data["id"]})  # fmt: skip
+    assert e["plan"]["gaps"] == [unused]  # The seeds were chosen, so that gap is solved.
+
+
+def test_runs_are_paired_only_when_they_share_their_test_rows():
+    split = {"method": "holdout", "test_fraction": 0.2}
+    template = {"framework": "sklearn", "split": split, "target": "y", "entrypoint": "", "arguments": [],
+                "preprocessing": {"missing": "median"}}  # fmt: skip
+    script = template | {"framework": "repository", "entrypoint": "train.py"}
+
+    def same(a, b, snapshots=(None, None)):
+        first, second = (
+            Experiment(config=c, snapshot_id=s) for c, s in zip((a, b), snapshots, strict=True)
+        )
+        return _same_test_rows(first, second)
+
+    assert same(template, template | {"model": "other"})
+    assert same(template, template | {"framework": "pytorch"})
+    assert same(script, script, ("s1", "s1"))
+    assert not same(template, script, (None, "s1"))  # The script splits the data itself.
+    assert not same(script, script, ("s1", "s2"))
+    assert not same(script, script | {"arguments": ["--fast"]}, ("s1", "s1"))
+    assert not same(template, template | {"split": split | {"test_fraction": 0.25}})
+    assert not same(template, template | {"preprocessing": {"missing": "drop"}})
+
+
+def test_material_of_every_visible_project_is_listed(lab, new_user):
+    lab.dataset()
+    lab.ok("POST", "/repositories/upload", 201, files={"file": ("code.zip", lab.files["zip"], "application/zip")})  # fmt: skip
+    for path, name in (("/datasets", "pump"), ("/repositories", "code")):
+        page = lab.c.ok("GET", path)
+        assert [i["name"] for i in page["items"]] == [name] and page["total"] == 1
+        assert page["items"][0]["project_id"] == lab.id
+        assert new_user("Someone Else").ok("GET", path)["items"] == []
 
 
 def test_protocols_written_after_results_are_marked(lab):

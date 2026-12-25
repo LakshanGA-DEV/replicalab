@@ -74,6 +74,16 @@ class Verdict:
     deviations: list[dict[str, Any]]
 
 
+def _plain(value: Any, missing: str = "not stated") -> str:
+    if value is None:
+        return missing
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, list):
+        return ", ".join(map(str, value))
+    return str(value).replace("_", " ")
+
+
 def _show(metric: str, value: float | None) -> str:
     if value is None:
         return "—"
@@ -202,11 +212,11 @@ def _condition(
 ) -> Criterion:  # fmt: skip
     """One methodology condition from (name, paper value, used value) pairs."""
     wrong = [p for p in pairs if not _equal(p[1], p[2])]
-    expected = "; ".join(f"{n}: {a}" for n, a, _ in pairs)
-    observed = "; ".join(f"{n}: {b}" for n, _, b in pairs)
+    expected = "; ".join(f"{n}: {_plain(a)}" for n, a, _ in pairs)
+    observed = "; ".join(f"{n}: {_plain(b, 'not set')}" for n, _, b in pairs)
     if wrong:
         text = "Different from the paper: " + "; ".join(
-            f"{n} is {b}, the paper says {a}" for n, a, b in wrong
+            f"{n} is {_plain(b, 'not set')}, the paper says {_plain(a)}" for n, a, b in wrong
         )
         return Criterion(key, label, "methodology", level, C.FAILED, text + ".", expected, observed)
     if not pairs:
@@ -355,15 +365,15 @@ def _repository_conditions(e: Evidence, level: Any) -> list[Criterion]:
         good = [r for r in mine if r["state"] == "MATCH"]
         if bad:
             state, text = C.FAILED, "The code differs from the paper: " + "; ".join(
-                f"{r['label']} is {r['code']}, the paper says {r['paper']}" for r in bad) + "."  # fmt: skip
+                f"{r['label']} is {_plain(r['code'])}, the paper says {_plain(r['paper'])}" for r in bad) + "."  # fmt: skip
         elif good and len(good) == len(mine):
             state, text = C.PASSED, "Static inspection found the paper's values in the code."
         else:
             state, text = C.NOT_EVALUABLE, "Static inspection cannot confirm this from the code."
         out.append(
             Criterion(key, label, "methodology", level(key), state, text,
-                      "; ".join(f"{r['label']}: {r['paper']}" for r in mine),
-                      "; ".join(f"{r['label']}: {r['code']}" for r in mine))
+                      "; ".join(f"{r['label']}: {_plain(r['paper'])}" for r in mine),
+                      "; ".join(f"{r['label']}: {_plain(r['code'], 'not found')}" for r in mine))
         )  # fmt: skip
     return out
 
@@ -483,7 +493,7 @@ def decide(e: Evidence, criteria: list[Criterion], ran: bool) -> tuple[str, str]
         if deviating:
             return Outcome.INCONCLUSIVE, (
                 "No required metric is within tolerance, but the experiment also differs from the "
-                f"paper ({_names(deviating)}). The gap may come from that difference."
+                f"paper in its {_names(deviating)}. The gap may come from that difference."
             )
         return Outcome.NOT_REPRODUCED, (
             "The experiment ran as specified and no required metric is within tolerance."
@@ -497,9 +507,9 @@ def decide(e: Evidence, criteria: list[Criterion], ran: bool) -> tuple[str, str]
     if open_:
         parts.append(f"{len(open_)} could not be compared")
     if deviating:
-        parts.append(f"the experiment differs from the paper ({_names(deviating)})")
+        parts.append(f"the experiment differs from the paper in its {_names(deviating)}")
     if unknown:
-        parts.append(f"the paper leaves conditions open ({_names(unknown)})")
+        parts.append(f"the paper leaves its {_names(unknown)} open")
     if unbacked:
         parts.append("some numbers could not be recomputed from predictions")
     return Outcome.PARTIALLY_REPRODUCED, _sentence("; ".join(parts))
@@ -510,7 +520,9 @@ def _sentence(text: str) -> str:
 
 
 def _names(items: list[Criterion]) -> str:
-    return ", ".join(c.label.lower() for c in items)
+    """ "Same data split" and "Compatible random seeds" as "data split" and "random seeds"."""
+    names = [c.label.lower().removeprefix("same ").removeprefix("compatible ") for c in items]
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
 
 
 def _is_blocked(e: Evidence) -> bool:

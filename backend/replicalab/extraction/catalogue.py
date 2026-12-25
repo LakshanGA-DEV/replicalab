@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -78,3 +79,27 @@ def spec_for(key: str) -> FieldSpec:
             key, key.removeprefix(HYPERPARAMETER_PREFIX), "hyperparameters", "any", True
         )
     raise KeyError(key)
+
+
+# Settings of iterative training that these models do not have.
+_TRAINING = {"optimizer", "learning_rate", "batch_size", "epochs"}
+_NOT_TRAINED = {
+    "random_forest", "extra_trees", "decision_tree", "knn", "naive_bayes", "linear_regression",
+    "ridge", "svm", "logistic_regression",
+}  # fmt: skip
+
+
+def affects_run(key: str, values: dict[str, Any]) -> bool:
+    """Whether the experiment needs this field, given what the paper states elsewhere."""
+    if not spec_for(key).affects_run or values.get(key) is not None:
+        return spec_for(key).affects_run
+    model = values.get("model")
+    if key in _TRAINING and model in _NOT_TRAINED:
+        return False
+    if key in _TRAINING - {"learning_rate"} and model == "gradient_boosting":
+        return False
+    if values.get("cross_validation") is not None:
+        return key not in {"train_fraction", "validation_fraction", "test_fraction"}
+    if values.get("test_fraction") is not None:
+        return key not in {"train_fraction", "validation_fraction", "cross_validation"}
+    return True

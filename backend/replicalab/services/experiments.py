@@ -118,7 +118,10 @@ def create(
     base = _draft(db, m.id, v.id)
     final = parsed.model_dump()
     origins, changes = planner.mark_changes(base["config"], final, base["origins"])
-    gaps = [g for g in base["gaps"] if g in {o["note"] for o in origins.values()}]
+    # A gap is solved when the researcher replaced the value it is about.
+    notes = lambda o: {x["note"] for x in o.values()}
+    solved = notes(base["origins"]) - notes(origins)
+    gaps = [g for g in base["gaps"] if g not in solved]
     if parsed.framework == "repository":
         origins, gaps = {}, []
         changes = [f"Runs {parsed.entrypoint} from the repository instead of a template."]

@@ -455,6 +455,22 @@ class DatasetVersionOut(BaseModel):
     analysis: J
 
 
+class LibraryItem(BaseModel):
+    id: str
+    project_id: str
+    project_name: str
+    name: str
+    provider: str
+    license: str
+    license_state: str
+    detail: str
+    revision: str
+    digest: str
+    size: int
+    warnings: int
+    created_at: datetime
+
+
 class RepositoryIn(Write):
     url: str = Field(min_length=5, max_length=500)
 
@@ -494,6 +510,7 @@ class DraftOut(BaseModel):
     origins: dict[str, J]
     gaps: list[str]
     estimate: J
+    models: dict[str, dict[str, J]]
 
 
 class ExperimentIn(Write):
@@ -573,6 +590,8 @@ class ExperimentCard(BaseModel):
     runs_total: int
     runs_completed: int
     primary_metric: str | None
+    primary_label: str
+    primary_is_fraction: bool
     primary_value: float | None
     outcome: str | None
     created_at: datetime
@@ -750,6 +769,12 @@ class BenchmarkOut(Read):
     errors: list[Any]
     limitations: list[Any]
     created_at: datetime
+
+
+class LabOut(BaseModel):
+    benchmarks: list[BenchmarkOut]
+    agents: list[J]
+    llm: J
 
 
 class SystemOut(BaseModel):

@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from replicalab.api import schemas as sc
-from replicalab.api.deps import CurrentUser, Db, Upload, store_upload
+from replicalab.api.deps import CurrentUser, Db, Paged, Upload, store_upload
 from replicalab.core.config import get_settings
 from replicalab.core.enums import PaperState
 from replicalab.core.errors import Conflict, Invalid, NotFound, TooLarge, Unavailable
@@ -20,19 +20,21 @@ from replicalab.db.models import (
     DatasetVersion,
     Methodology,
     Paper,
+    Project,
     Repository,
     RepositorySnapshot,
     ResearchClaim,
     StateTransition,
     User,
 )
-from replicalab.extraction.catalogue import spec_for
+from replicalab.extraction.catalogue import affects_run, spec_for
 from replicalab.providers import datasets as dataset_providers
 from replicalab.services import access, artifacts, audit, graph, papers, verification
 from replicalab.services.access import Can
 from replicalab.verification.metrics import METRICS
 
 router = APIRouter(prefix="/projects/{project_id}")
+library = APIRouter()  # The same material over every project the user can see.
 
 
 # --- Papers ---
@@ -131,10 +133,10 @@ def list_evidence(project_id: str, user: CurrentUser, db: Db) -> list[dict[str, 
 
 def methodology_out(db: Session, m: Methodology) -> sc.MethodologyOut:
     fields = []
+    values = {f.key: f.value for f in m.fields}
     for f in m.fields:
         out = sc.FieldOut.model_validate(f)
-        spec = spec_for(f.key)
-        out.kind, out.affects_run = spec.kind, spec.affects_run
+        out.kind, out.affects_run = spec_for(f.key).kind, affects_run(f.key, values)
         fields.append(out)
     newest = papers.latest(db, m.project_id)
     last = db.scalars(
@@ -375,3 +377,42 @@ def read_file(
 def metric_catalogue(project_id: str, user: CurrentUser, db: Db) -> list[sc.MetricOut]:
     access.require_project(db, user, project_id)
     return [sc.MetricOut(**m.as_dict()) for m in METRICS.values()]
+
+
+@library.get("/datasets", tags=["Datasets"])
+def all_datasets(user: CurrentUser, db: Db, page: Paged) -> sc.Page[sc.LibraryItem]:
+    where = Dataset.project_id.in_(access.visible_projects(user))
+    total = db.scalar(
+        select(func.count(DatasetVersion.id)).join(DatasetVersion.dataset).where(where)
+    )
+    rows = db.execute(select(DatasetVersion, Project).join(DatasetVersion.dataset)
+                      .join(Project, Project.id == Dataset.project_id).where(where)
+                      .order_by(DatasetVersion.created_at.desc()).limit(page.limit).offset(page.offset))  # fmt: skip
+    items = []
+    for v, p in rows:
+        flagged = sum(c["state"] in {"WARNING", "DETECTED"} for c in v.analysis["checks"])
+        items.append(sc.LibraryItem(
+            id=v.id, project_id=p.id, project_name=p.name, name=v.dataset.name, provider=v.dataset.provider,
+            license=v.dataset.license, license_state=artifacts.license_note(v.dataset.license)["state"],
+            detail=f"{v.rows:,} rows, {v.columns} columns", revision=f"Version {v.version}", digest=v.digest,
+            size=v.size, warnings=flagged, created_at=v.created_at,
+        ))  # fmt: skip
+    return sc.Page(items=items, total=total or 0, limit=page.limit, offset=page.offset)
+
+
+@library.get("/repositories", tags=["Repositories"])
+def all_repositories(user: CurrentUser, db: Db, page: Paged) -> sc.Page[sc.LibraryItem]:
+    where = Repository.project_id.in_(access.visible_projects(user))
+    total = db.scalar(
+        select(func.count(RepositorySnapshot.id)).join(RepositorySnapshot.repository).where(where)
+    )
+    rows = db.execute(select(RepositorySnapshot, Project).join(RepositorySnapshot.repository)
+                      .join(Project, Project.id == Repository.project_id).where(where)
+                      .order_by(RepositorySnapshot.created_at.desc()).limit(page.limit).offset(page.offset))  # fmt: skip
+    items = [sc.LibraryItem(
+        id=s.id, project_id=p.id, project_name=p.name, name=s.repository.name, provider=s.repository.provider,
+        license=s.repository.license, license_state=artifacts.license_note(s.repository.license)["state"],
+        detail=f"{s.file_count} files", revision=s.commit_sha[:10] or "Uploaded archive", digest=s.archive_digest,
+        size=s.size, warnings=s.comparison.get("mismatches", 0) + len(s.inspection["leaks"]), created_at=s.created_at,
+    ) for s, p in rows]  # fmt: skip
+    return sc.Page(items=items, total=total or 0, limit=page.limit, offset=page.offset)

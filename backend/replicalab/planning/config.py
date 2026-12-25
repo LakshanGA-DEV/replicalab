@@ -52,6 +52,21 @@ MODEL_PARAMETERS: dict[str, dict[str, tuple[str, Any, Any]]] = {
         "batch_size": _int(1, 100_000),
     },
 }
+
+
+def model_options() -> dict[str, dict[str, dict[str, Any]]]:
+    """The same table for the interface, so its form cannot drift from the validation."""
+    return {
+        model: {
+            name: {"kind": kind, "choices": low}
+            if kind == "choice"
+            else {"kind": kind, "min": low, "max": high}
+            for name, (kind, low, high) in parameters.items()
+        }
+        for model, parameters in MODEL_PARAMETERS.items()
+    }
+
+
 CLASSIFIERS_ONLY = {"logistic_regression", "naive_bayes"}
 REGRESSORS_ONLY = {"linear_regression"}
 

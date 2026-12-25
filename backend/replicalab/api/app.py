@@ -176,6 +176,7 @@ def create_app() -> FastAPI:
         routes_platform,
     ):
         app.include_router(r.router, prefix="/api/v1")
+    app.include_router(routes_research.library, prefix="/api/v1")
     app.include_router(routes_platform.health)
     app.add_middleware(Gate)
     return app

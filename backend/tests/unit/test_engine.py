@@ -81,7 +81,7 @@ def test_a_hit_with_a_changed_method_is_only_partial():
     e = evidence()
     e.config["split"]["test_fraction"] = 0.3
     v = verify(e)
-    assert v.outcome == "PARTIALLY_REPRODUCED" and "same data split" in v.rationale
+    assert v.outcome == "PARTIALLY_REPRODUCED" and "in its data split" in v.rationale
 
 
 def test_a_required_condition_the_paper_leaves_open_prevents_full_reproduction():

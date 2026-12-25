@@ -129,16 +129,23 @@ def draft(
             short = _NAMES.get(short, short)
             if name == "mlp" and short == "learning_rate":
                 short = "learning_rate_init"
-            if field.get("value") is None:
-                gaps.append(field.get("explanation") or f"{short} is not stated.")
+            if short not in accepted:
+                if field.get("value") is not None:
+                    gaps.append(
+                        f"The paper sets {short} to {field['value']}. The {name.replace('_', ' ')} "
+                        "template has no such parameter, so it is not used."
+                    )
                 continue
-            if short in accepted:
-                value = field["value"]
-                parameters[short] = float(value) if accepted[short][0] == "float" else value
-                origins[f"model.parameters.{short}"] = {
-                    "origin": origin_of(field), "value": parameters[short],
-                    "paper_value": field.get("paper_value"), "note": field.get("explanation", ""),
-                }  # fmt: skip
+            if field.get("value") is None:
+                if field.get("explanation") and field.get("state") != "MISSING":
+                    gaps.append(f"{short}: {field['explanation']}")
+                continue
+            value = field["value"]
+            parameters[short] = float(value) if accepted[short][0] == "float" else value
+            origins[f"model.parameters.{short}"] = {
+                "origin": origin_of(field), "value": parameters[short],
+                "paper_value": field.get("paper_value"), "note": field.get("explanation", ""),
+            }  # fmt: skip
         core = [p for p in ("n_estimators", "max_depth", "C", "n_neighbors", "alpha",
                             "hidden_layer_sizes") if p in accepted]  # fmt: skip
         for p in core:
@@ -163,7 +170,7 @@ def draft(
             f"The paper names seed {', '.join(map(str, start))}. More seeds are added so the "
             "spread between runs can be measured."
             if start
-            else "The paper does not state its seeds. The first five integers are used."
+            else f"The paper does not state its seeds. Seeds 0 to {wanted - 1} are used."
         )
         data["seeds"] = chosen
         origins["seeds"] = {"origin": "DEFAULT", "value": chosen, "paper_value": seeds,

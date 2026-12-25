@@ -4,6 +4,7 @@ from replicalab.core.errors import Invalid
 from replicalab.demo import fixture
 from replicalab.demo.pdf_builder import PaperSpec, TableSpec, build
 from replicalab.extraction import assisted, rules
+from replicalab.extraction.catalogue import affects_run
 from replicalab.ingestion import pdf
 from replicalab.providers.llm import Completion
 
@@ -282,3 +283,13 @@ def test_scores_on_the_test_set_are_not_split_shares(tmp_path):
         ),
     )
     assert get(e, "test_fraction").state == "MISSING" and get(e, "sample_count").state == "MISSING"
+
+
+def test_only_settings_the_experiment_needs_are_reported_as_missing():
+    forest = {"model": "random_forest", "test_fraction": 0.2}
+    assert not affects_run("epochs", forest) and not affects_run("cross_validation", forest)
+    assert affects_run("seeds", forest) and affects_run("normalization", forest)
+    assert affects_run("epochs", {"model": "mlp"}) and affects_run("epochs", {})
+    assert affects_run("learning_rate", {"model": "gradient_boosting"})
+    assert not affects_run("test_fraction", {"cross_validation": 5})
+    assert affects_run("epochs", forest | {"epochs": 10})  # A stated value is never waved through.

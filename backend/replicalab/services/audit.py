@@ -7,7 +7,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from replicalab.core.enums import EXPERIMENT_TRANSITIONS, PAPER_TRANSITIONS
@@ -55,6 +55,7 @@ def record(
     # The project row lock serialises writers, so the chain cannot fork on PostgreSQL.
     db.execute(select(Project.id).where(Project.id == project_id).with_for_update())
     db.flush()
+    db.execute(update(Project).where(Project.id == project_id).values(updated_at=datetime.now(UTC)))
     last = db.scalars(
         select(AuditEvent)
         .where(AuditEvent.project_id == project_id)

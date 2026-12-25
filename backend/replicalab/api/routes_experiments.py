@@ -26,8 +26,10 @@ from replicalab.db.models import (
     TrainingMetric,
     VerificationResult,
 )
+from replicalab.planning.config import model_options
 from replicalab.services import access, artifacts, experiments, reports, verification
 from replicalab.services.access import Can
+from replicalab.verification.metrics import METRICS
 
 router = APIRouter()
 P = "/projects/{project_id}"
@@ -53,7 +55,8 @@ def experiment_card(db: Session, e: Experiment, project_name: str) -> sc.Experim
         id=e.id, project_id=e.project_id, project_name=project_name, number=e.number, name=e.name, state=e.state,
         state_reason=e.state_reason, parent_id=e.parent_id, change_note=e.change_note, model=model.replace("_", " "),
         framework=framework, runs_total=len(e.config["seeds"]), runs_completed=sum(r.state == "COMPLETED" for r in e.runs),
-        primary_metric=metric, primary_value=value, outcome=_outcome(db, e.id), created_at=e.created_at,
+        primary_metric=metric, primary_value=value,
+        primary_label=METRICS[metric].name if metric else "", primary_is_fraction=bool(metric and METRICS[metric].is_fraction), outcome=_outcome(db, e.id), created_at=e.created_at,
         started_at=e.started_at, finished_at=e.finished_at,
     )  # fmt: skip
 
@@ -102,7 +105,8 @@ def project_experiments(project_id: str, user: CurrentUser, db: Db) -> list[sc.E
 @router.post(P + "/experiments/draft", tags=["Experiments"])
 def draft(project_id: str, body: sc.DraftIn, user: CurrentUser, db: Db) -> sc.DraftOut:
     p = access.require_project(db, user, project_id, Can.EDIT)
-    return sc.DraftOut(**experiments.draft(db, p, body.dataset_version_id).model_dump())
+    made = experiments.draft(db, p, body.dataset_version_id).model_dump()
+    return sc.DraftOut(**made, models=model_options())
 
 
 @router.post(P + "/experiments", status_code=201, tags=["Experiments"])

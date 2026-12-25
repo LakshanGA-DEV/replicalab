@@ -28,7 +28,7 @@ from replicalab.db.models import (
     utcnow,
 )
 from replicalab.extraction import assisted, rules
-from replicalab.extraction.catalogue import FIELDS, spec_for
+from replicalab.extraction.catalogue import FIELDS, affects_run, spec_for
 from replicalab.ingestion import pdf
 from replicalab.providers import research
 from replicalab.providers.llm import ChatCompletions, LanguageModel
@@ -271,11 +271,11 @@ def latest(db: Session, project_id: str) -> Methodology | None:
 
 def fields_of(m: Methodology) -> dict[str, dict[str, Any]]:
     out = {}
+    values = {f.key: f.value for f in m.fields}
     for f in m.fields:
-        spec = spec_for(f.key)
         out[f.key] = {
             "value": f.value, "state": f.state, "label": f.label, "explanation": f.explanation,
-            "paper_value": f.paper_value, "affects_run": spec.affects_run,
+            "paper_value": f.paper_value, "affects_run": affects_run(f.key, values),
         }  # fmt: skip
     return out
 
