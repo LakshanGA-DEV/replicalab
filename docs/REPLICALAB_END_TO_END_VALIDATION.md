@@ -13,7 +13,7 @@ The paper and its data are synthetic and labelled so everywhere. The runs are re
 | Experiment | Paper | Reproduced, mean of 5 seeds | Decision | Second check |
 |---|---|---|---|---|
 | 1, reconstructed from the text (80/20 split) | Accuracy 0.8972, macro F1 0.8922, ROC-AUC 0.9637 | 0.8865, 0.8808, 0.9574 | `REPRODUCED`, 10 of 10 criteria | `CONFIRMED` |
-| 2, the authors' script (75/25 split) | The same | | `PARTIALLY_REPRODUCED`, because the split differs from the paper | `CONFIRMED` |
+| 2, the authors' script (75/25 split) | The same | 0.8882, 0.8825, the script gives no scores for ROC-AUC | `PARTIALLY_REPRODUCED`, because the split differs from the paper | `CONFIRMED` |
 
 The second experiment shows the point of the product: the numbers are close, but the method was not the
 one that the paper describes, and the decision says so.
