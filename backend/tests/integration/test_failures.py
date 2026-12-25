@@ -1,5 +1,9 @@
 """What happens when parts break."""
 
+import os
+import signal
+import subprocess
+import sys
 import threading
 import time
 from datetime import timedelta
@@ -10,7 +14,15 @@ from sqlalchemy import select
 from replicalab.core.config import get_settings
 from replicalab.core.errors import Conflict, NotFound, Unavailable
 from replicalab.core.storage import Storage
-from replicalab.db.models import AgentExecution, Experiment, Job, Organization, UsageRecord, utcnow
+from replicalab.db.models import (
+    AgentExecution,
+    Experiment,
+    Job,
+    Organization,
+    UsageRecord,
+    Worker,
+    utcnow,
+)
 from replicalab.db.session import session_scope
 from replicalab.execution import sandbox as sb
 from replicalab.execution.worker import WorkerProcess
@@ -128,6 +140,31 @@ def test_workers_start_without_docker(lab, monkeypatch):
     runner.binary = "/nonexistent/docker"
     runner.cleanup("w2")
     assert runner.probe("any") == (False, "Docker is not installed on the worker.")
+
+
+def test_a_worker_stops_cleanly_even_when_told_many_times():
+    env = os.environ | {"REPLICALAB_WORKER_POLL_SECONDS": "0.2"}
+    command = [sys.executable, "-m", "replicalab.cli", "worker", "--name", "stopping"]
+    process = subprocess.Popen(
+        command, env=env, stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL
+    )
+
+    def state() -> str | None:
+        with session_scope() as db:
+            return db.scalar(select(Worker.state).where(Worker.name == "stopping"))
+
+    try:
+        end = time.monotonic() + 30
+        while state() != "ONLINE":
+            assert time.monotonic() < end and process.poll() is None
+            time.sleep(0.2)
+        time.sleep(0.5)
+        for _ in range(200):
+            process.send_signal(signal.SIGTERM)
+        assert process.wait(timeout=20) == 0
+        assert state() == "OFFLINE"
+    finally:
+        process.kill()
 
 
 def test_a_worker_that_is_not_ready_blocks_planning(lab, monkeypatch):

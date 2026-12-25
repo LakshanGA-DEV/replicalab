@@ -20,6 +20,7 @@ behaviour follows from the code but no test forces it.
 | GPU asked for | Preflight | `BLOCKED` | CPU plan | | Scenario "asks for a GPU" |
 | Memory, time, disk, processes | Limits of the container | Reason and limit | New version with other limits | Finished seeds stay | `test_docker_sandbox.py` |
 | Worker dies during a run | Lease ends | State goes back to the queue | Automatic, only open seeds | Attempts are counted, configuration checksum is compared | `test_a_dead_worker_loses_only_the_run_it_was_doing` |
+| Worker is told to stop, also several times | Signal | Nothing, or the experiment takes longer | Finishes its current job, keeps its lease, then goes offline | No job is cut off | `test_a_worker_stops_cleanly_even_when_told_many_times` |
 | Request fails halfway | Exception | Error with trace number | Repeat | Transaction is rolled back | `test_failed_transactions_leave_nothing_behind` |
 | Database down | Error, `/health/ready` | "Something went wrong on our side" or "not ready" | Reconnects by itself | Work is in the database | Not tested |
 | Storage not writable | `/health/ready` | "A required service is not ready" | Free space, fix rights | A record is written only after its file | Not tested |

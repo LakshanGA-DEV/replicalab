@@ -40,6 +40,7 @@ class WorkerProcess:
         # A worker that only reads papers needs no Docker and gets no access to it.
         self.runs_experiments = jobs.EXECUTION in self.queues
         self.stopping = threading.Event()
+        self._told_to_stop = False
         self._active: dict[str, dict[str, Any]] = {}
         self._lost: set[str] = set()
         self._lock = threading.Lock()
@@ -245,8 +246,13 @@ class WorkerProcess:
         return done
 
     def run_forever(self) -> None:
+        # The handler only sets a flag. Event.set() takes a lock, and a second signal that arrives
+        # while the first one holds it would block this thread for ever.
+        def stop(*_: object) -> None:
+            self._told_to_stop = True
+
         for sig in (signal.SIGTERM, signal.SIGINT):
-            signal.signal(sig, lambda *_: self.stopping.set())
+            signal.signal(sig, stop)
         if self.runs_experiments:
             self.sandbox.cleanup(self.name)
         self.register()
@@ -256,7 +262,7 @@ class WorkerProcess:
         pool = ThreadPoolExecutor(self.settings.worker_concurrency)
         futures: set[Future[None]] = set()
         next_probe = time.monotonic() + 30
-        while not self.stopping.is_set():
+        while not (self._told_to_stop or self.stopping.is_set()):
             futures = {f for f in futures if not f.done()}
             if time.monotonic() > next_probe:
                 self.register()
@@ -266,9 +272,11 @@ class WorkerProcess:
                 futures.add(pool.submit(self.handle, job))
             else:
                 self.stopping.wait(self.settings.worker_poll_seconds)
-        # Finish what is running. Anything cut off here is resumed after its lease expires.
+        # Finish what is running, and keep its lease alive meanwhile. Anything cut off here is
+        # resumed after its lease expires.
         self.register("DRAINING")
         pool.shutdown(wait=True)
+        self.stopping.set()
         self.register("OFFLINE")
 
 

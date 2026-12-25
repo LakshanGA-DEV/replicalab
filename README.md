@@ -88,7 +88,7 @@ Extraction uses fixed rules, so the same paper always gives the same result and 
 
 | Check | Result |
 |---|---|
-| Backend tests | 274 passed on SQLite with real Docker containers, 87 on PostgreSQL |
+| Backend tests | 275 passed on SQLite with real Docker containers, 88 on PostgreSQL |
 | Browser tests | 8 passed: the whole journey, roles, keyboard, and every page in dark, light, tablet and phone size without accessibility violations found by axe-core |
 | Controlled experiments with a known answer | 8 of 8 decided correctly |
 | Extraction, held-out synthetic documents | F1 0.977 (0.969 before any change) |

@@ -184,7 +184,10 @@ export default function ExperimentPage() {
   const cancel = useSend(() => api(`/projects/${id}/experiments/${eid}/cancel`, { method: "POST" }), { text: "Cancellation requested.", then: () => setStopping(false) });
   const recheck = useSend(() => api(`/projects/${id}/experiments/${eid}/validate`, { method: "POST" }));
   const report = useSend((v: string) => api(`/projects/${id}/reports`, { json: { verification_id: v } }), { text: "Report created.", then: () => router.push(`/app/projects/${id}/reports`) });
-  const verifications = useApi<S<"VerificationOut">[]>(query.data?.outcome ? `/projects/${id}/verifications` : null);
+  const verifications = useApi<S<"VerificationOut">[]>(query.data?.outcome ? `/projects/${id}/verifications` : null, {
+    // The second check is stored a moment after the decision.
+    refetchInterval: (q) => (q.state.data?.find((v) => v.experiment_id === eid)?.audit_verdict ? false : 2000),
+  });
   return (
     <Load query={query} rows={10}>{(e) => {
       const active = isRunning(e.state);

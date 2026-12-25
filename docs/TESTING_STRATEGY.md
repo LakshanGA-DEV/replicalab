@@ -48,8 +48,8 @@ development set fails a test, and the held-out set is never used for that.
 
 | Check | Result |
 |---|---|
-| Backend, SQLite and Docker sandbox | 274 passed, 89% of the lines covered |
-| Backend integration tests, PostgreSQL 16 | 87 passed, 1 skipped (SQLite only), 13 Docker tests left out here |
+| Backend, SQLite and Docker sandbox | 275 passed, 89% of the lines covered |
+| Backend integration tests, PostgreSQL 16 | 88 passed, 1 skipped (SQLite only), 13 Docker tests left out here |
 | Frontend unit tests | 7 passed |
 | Browser (`make e2e`) | 8 passed. 31 pages in four combinations of size and theme, no violation found by axe-core |
 | Browser journeys against the compose installation | 4 passed |

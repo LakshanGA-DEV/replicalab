@@ -67,6 +67,8 @@ Errors always travel in the same shape: `{"error": {"code", "message", "details"
 | Paper workers looked for Docker and stopped without it | No paper was processed in containers | Only workers for experiments need Docker |
 | The demonstration ended early when another worker took its jobs | Incomplete result | It waits for all jobs of its project |
 | Settings that the template cannot use disappeared from the plan | Hidden deviation | The plan names them |
+| A worker that got two stop signals at once waited for ever | Stopping hung | The signal only sets a flag, the loop does the rest |
+| The experiment page stopped refreshing at the decision, a moment before the second check was stored | The second check was missing until a reload | It refreshes until the second check is there |
 | Projects did not move up in the list after activity | Misleading dashboard | Each audit entry updates the project |
 
 ## Duplicates

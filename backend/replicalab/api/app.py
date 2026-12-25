@@ -30,6 +30,9 @@ from replicalab.core.errors import AppError
 from replicalab.core.observability import configure_logging, metrics, trace_id
 from replicalab.db.models import ImmutableRecordError
 
+# Python 3.12 and 3.13 name these two differently. The published description must not.
+_PHRASES = {413: "Content Too Large", 422: "Unprocessable Content"}
+
 log = logging.getLogger("replicalab.api")
 _TRACE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 SAFE = {"GET", "HEAD", "OPTIONS"}
@@ -126,7 +129,8 @@ class Gate:
 def create_app() -> FastAPI:
     configure_logging()
     errors: dict[int | str, dict[str, Any]] = {
-        c: {"model": ErrorResponse} for c in (400, 401, 403, 404, 409, 413, 422, 429, 503)
+        c: {"model": ErrorResponse} | ({"description": _PHRASES[c]} if c in _PHRASES else {})
+        for c in (400, 401, 403, 404, 409, 413, 422, 429, 503)
     }
     app = FastAPI(
         title="ReplicaLab API", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json",

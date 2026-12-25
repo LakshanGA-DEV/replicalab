@@ -16,6 +16,6 @@ uv run replicalab serve > "$work/api.log" 2>&1 & pids+=($!)
 uv run replicalab worker > "$work/worker.log" 2>&1 & pids+=($!)
 cd "$root/frontend"
 npm run build > "$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }
-npm start > "$work/web.log" 2>&1 & pids+=($!)
+node node_modules/next/dist/bin/next start > "$work/web.log" 2>&1 & pids+=($!)
 for _ in $(seq 60); do curl -fs http://localhost:3000/login > /dev/null && curl -fs http://127.0.0.1:8000/health/ready > /dev/null && break; sleep 1; done
 npx playwright test "$@"

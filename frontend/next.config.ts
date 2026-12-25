@@ -20,9 +20,10 @@ const policy = [
 const config: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  agentRules: false, // This and agentUpgrade: `next dev` writes no files into the repository.
   productionBrowserSourceMaps: false,
   turbopack: { root: import.meta.dirname },
-  experimental: { proxyClientMaxBodySize: "60mb", proxyTimeout: 180_000 },
+  experimental: { agentUpgrade: false, proxyClientMaxBodySize: "60mb", proxyTimeout: 180_000 },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
   },

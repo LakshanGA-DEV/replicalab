@@ -118,9 +118,13 @@ def test_hostile_code_reaches_nothing(run, monkeypatch):
                 "setuid", "mount", "unshare", "exec_tmp"):  # fmt: skip
         assert seen[key].startswith("refused"), (key, seen[key])
     assert seen["other_projects"] == "[]"
-    assert "host-secret" not in json.dumps(seen) and not any(
-        "KEY" in k or "TOKEN" in k for k in seen["environment"]
-    )
+    assert "host-secret" not in json.dumps(seen)
+    # The documented contract for scripts, and nothing else of the application.
+    contract = {f"REPLICALAB_{x}" for x in ("CPUS", "DATA", "INPUT", "OUTPUT", "SEED")}
+    names = set(seen["environment"])
+    assert {n for n in names if n.startswith("REPLICALAB")} <= contract
+    # GPG_KEY is part of the official Python image: the public fingerprint of its release signer.
+    assert not {n for n in names - {"GPG_KEY"} if "KEY" in n or "TOKEN" in n}
     assert (
         "CapEff:\t0000000000000000\n" in seen["capabilities"]
         and "NoNewPrivs:\t1\n" in seen["capabilities"]
