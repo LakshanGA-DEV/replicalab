@@ -106,6 +106,30 @@ def test_sandbox_missing(lab, monkeypatch):
     assert v["outcome"] == "BLOCKED" and "says nothing about the paper" in v["rationale"]
 
 
+def test_workers_start_without_docker(lab, monkeypatch):
+    """Paper workers never touch Docker. Execution workers report that it is missing."""
+    lab.ok("POST", "/papers/upload", 202, files={"file": ("p.pdf", lab.files["paper"], "application/pdf")})  # fmt: skip
+    missing = sb.DockerSandbox("w")
+    missing.binary = "/nonexistent/docker"
+    calls = []
+    monkeypatch.setattr(missing, "cleanup", lambda w: calls.append(w))
+    monkeypatch.setattr("replicalab.execution.worker.signal.signal", lambda *_: None)
+    reader = WorkerProcess("reader", [jobs.PROCESSING], sandbox=missing)
+    thread = threading.Thread(target=reader.run_forever)
+    thread.start()
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and lab.ok("GET", "/papers")[0]["state"] != "REVIEW_REQUIRED":
+        time.sleep(0.2)
+    reader.stopping.set()
+    thread.join(timeout=20)
+    assert lab.ok("GET", "/papers")[0]["state"] == "REVIEW_REQUIRED" and calls == []
+
+    runner = sb.DockerSandbox("w2")
+    runner.binary = "/nonexistent/docker"
+    runner.cleanup("w2")
+    assert runner.probe("any") == (False, "Docker is not installed on the worker.")
+
+
 def test_a_worker_that_is_not_ready_blocks_planning(lab, monkeypatch):
     data = lab.ready()
     monkeypatch.setattr(

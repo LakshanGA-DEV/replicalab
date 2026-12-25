@@ -37,6 +37,8 @@ class WorkerProcess:
         self.name = name or f"{socket.gethostname()}-{os.getpid()}"
         self.queues = queues or [jobs.PROCESSING, jobs.EXECUTION]
         self.sandbox = sandbox or make_sandbox(self.name)
+        # A worker that only reads papers needs no Docker and gets no access to it.
+        self.runs_experiments = jobs.EXECUTION in self.queues
         self.stopping = threading.Event()
         self._active: dict[str, dict[str, Any]] = {}
         self._lost: set[str] = set()
@@ -59,7 +61,9 @@ class WorkerProcess:
 
     def register(self, state: str = "ONLINE") -> None:
         ready, problem = (
-            self.sandbox.probe(self.settings.runner_image) if state == "ONLINE" else (False, "")
+            self.sandbox.probe(self.settings.runner_image)
+            if state == "ONLINE" and self.runs_experiments
+            else (False, "")
         )
         torch_ready = ready and self.sandbox.probe(self.settings.torch_runner_image)[0]
         with session_scope() as db:
@@ -243,7 +247,8 @@ class WorkerProcess:
     def run_forever(self) -> None:
         for sig in (signal.SIGTERM, signal.SIGINT):
             signal.signal(sig, lambda *_: self.stopping.set())
-        self.sandbox.cleanup(self.name)
+        if self.runs_experiments:
+            self.sandbox.cleanup(self.name)
         self.register()
         sweep_uploads()
         threading.Thread(target=self._heartbeat_loop, daemon=True).start()

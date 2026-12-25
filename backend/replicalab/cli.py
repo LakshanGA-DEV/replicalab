@@ -6,6 +6,7 @@ import argparse
 import json
 import secrets
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,27 @@ def _worker(a: argparse.Namespace) -> None:
     WorkerProcess(a.name, a.queues.split(",") if a.queues else None).run_forever()
 
 
+def _finish(worker: Any, project_id: str, timeout: float = 900) -> None:
+    """Works on the queue until the project has no open job, also when other workers help."""
+    from sqlalchemy import select
+
+    from replicalab.core.enums import JobState
+    from replicalab.db.models import Job
+    from replicalab.db.session import session_scope
+
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        worker.run_until_idle()
+        with session_scope() as db:
+            open_job = select(Job.id).where(
+                Job.project_id == project_id, Job.state.in_([JobState.QUEUED, JobState.LEASED])
+            )
+            if db.scalar(open_job.limit(1)) is None:
+                return
+        time.sleep(0.5)
+    raise SystemExit("The demonstration did not finish in time.")
+
+
 def run_demo(email: str, password: str) -> dict[str, Any]:
     """The whole workflow, from paper to report, with real runs in the configured sandbox."""
     from sqlalchemy import select
@@ -60,7 +82,7 @@ def run_demo(email: str, password: str) -> dict[str, Any]:
         )
         assert org is not None
         project_id = setup.create(db, user, org).id
-    worker.run_until_idle()
+    _finish(worker, project_id)
     with session_scope() as db:
         user, project = (
             db.scalars(select(User).where(User.email == email)).one(),
@@ -105,7 +127,7 @@ def run_demo(email: str, password: str) -> dict[str, Any]:
             experiments.approve(
                 db, project, second, user, protocol_id=protocol.id, accept_cost=True
             )
-    worker.run_until_idle()
+    _finish(worker, project_id)
     out: dict[str, Any] = {"project_id": project_id, "results": []}
     with session_scope() as db:
         user = db.scalars(select(User).where(User.email == email)).one()

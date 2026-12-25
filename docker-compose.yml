@@ -1,0 +1,97 @@
+# A single-host installation. Put a proxy with TLS in front of port 3000 (docs/DEPLOYMENT_GUIDE.md).
+x-app: &app
+  image: replicalab/app:1.0.0
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp, "/data/runtime:uid=10001,gid=10001"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  environment: &env
+    REPLICALAB_ENVIRONMENT: production
+    REPLICALAB_COOKIE_SECURE: "true"
+    REPLICALAB_DATABASE_URL: postgresql+psycopg://replicalab:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/replicalab
+    REPLICALAB_ALLOWED_ORIGINS: '["${PUBLIC_URL:?Set PUBLIC_URL in .env}"]'
+    REPLICALAB_CONTACT_EMAIL: ${REPLICALAB_CONTACT_EMAIL:-}
+    REPLICALAB_GITHUB_TOKEN: ${REPLICALAB_GITHUB_TOKEN:-}
+    REPLICALAB_KAGGLE_USERNAME: ${REPLICALAB_KAGGLE_USERNAME:-}
+    REPLICALAB_KAGGLE_KEY: ${REPLICALAB_KAGGLE_KEY:-}
+    REPLICALAB_LLM_BASE_URL: ${REPLICALAB_LLM_BASE_URL:-}
+    REPLICALAB_LLM_MODEL: ${REPLICALAB_LLM_MODEL:-}
+    REPLICALAB_LLM_API_KEY: ${REPLICALAB_LLM_API_KEY:-}
+    REPLICALAB_REGISTRATION_OPEN: ${REPLICALAB_REGISTRATION_OPEN:-true}
+    REPLICALAB_WORKER_CPU: ${REPLICALAB_WORKER_CPU:-2}
+    REPLICALAB_WORKER_MEMORY_MB: ${REPLICALAB_WORKER_MEMORY_MB:-4096}
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: replicalab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: replicalab
+    volumes: [database:/var/lib/postgresql/data]
+    networks: [private]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U replicalab]
+      interval: 5s
+      retries: 12
+
+  api:
+    <<: *app
+    build: { context: backend, target: app }
+    # Only the web container can reach this port. The outer proxy must overwrite X-Forwarded-For.
+    command: [replicalab, serve, --host, 0.0.0.0, --trust-proxy, "*"]
+    volumes: [storage:/data/storage]
+    networks: [private, outgoing]
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck:
+      test: [CMD, python3, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      retries: 12
+      start_period: 20s
+
+  # Reads papers. It has network access for the research providers and no Docker socket.
+  worker:
+    <<: *app
+    command: [replicalab, worker, --queues, processing]
+    volumes: [storage:/data/storage]
+    networks: [private, outgoing]
+    depends_on: { api: { condition: service_healthy } }
+
+  # Starts sandbox containers. Access to the Docker socket equals root on this host, so this
+  # service has no other task, no published port and no route to the internet.
+  runner:
+    <<: *app
+    image: replicalab/runner:1.0.0
+    build: { context: backend, target: runner }
+    environment:
+      <<: *env
+      REPLICALAB_RUNTIME_DIR: ${RUNTIME_DIR:-/var/lib/replicalab/runtime}
+    group_add: ["${DOCKER_GID:-999}"]
+    stop_grace_period: 2m # A run that is cut off starts again when the lease expires.
+    volumes:
+      - storage:/data/storage
+      - /var/run/docker.sock:/var/run/docker.sock
+      # The Docker daemon resolves this path on the host, so both sides must use the same one.
+      - ${RUNTIME_DIR:-/var/lib/replicalab/runtime}:${RUNTIME_DIR:-/var/lib/replicalab/runtime}
+    networks: [private]
+    depends_on: { api: { condition: service_healthy } }
+
+  web:
+    image: replicalab/web:1.0.0
+    build: { context: frontend }
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:3000:3000"]
+    networks: [private, outgoing]
+    depends_on: { api: { condition: service_healthy } }
+
+networks:
+  private: { internal: true }
+  outgoing: {}
+
+volumes:
+  database: {}
+  storage: {}

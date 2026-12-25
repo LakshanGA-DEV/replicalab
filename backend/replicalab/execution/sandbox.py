@@ -264,7 +264,10 @@ class DockerSandbox:
 
     def cleanup(self, worker: str) -> None:
         """Remove containers a crashed worker with this name left behind."""
-        found = self._docker("ps", "-aq", "--filter", f"label=replicalab.worker={worker}")
+        try:
+            found = self._docker("ps", "-aq", "--filter", f"label=replicalab.worker={worker}")
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            return  # The heartbeat reports the reason, so the worker is shown as not ready.
         for container in found.stdout.split():
             self._docker("rm", "-f", container)
 

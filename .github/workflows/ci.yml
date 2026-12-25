@@ -1,0 +1,83 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: ci, POSTGRES_DB: replicalab_test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { python-version: "3.12", enable-cache: true, cache-dependency-glob: backend/uv.lock }
+      - run: uv sync --frozen
+        working-directory: backend
+      - name: Style and types
+        working-directory: backend
+        run: uv run ruff check . && uv run ruff format --check . && uv run mypy
+      - name: Sandbox image
+        run: make images
+      - name: Tests, with the Docker sandbox
+        working-directory: backend
+        run: uv run pytest
+      - name: Integration tests on PostgreSQL
+        working-directory: backend
+        env: { TEST_DATABASE_URL: "postgresql+psycopg://postgres:ci@localhost:5432/replicalab_test" }
+        run: uv run pytest tests/integration -m "not docker"
+      - name: Known vulnerabilities
+        run: cd frontend && npm ci --ignore-scripts && cd .. && make audit
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - run: npm run lint && npm run typecheck && npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { python-version: "3.12", enable-cache: true, cache-dependency-glob: backend/uv.lock }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: make install images
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: make e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: browser-failures, path: frontend/test-results }
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the installation
+        run: |
+          printf 'POSTGRES_PASSWORD=ci\nPUBLIC_URL=http://localhost:3000\nRUNTIME_DIR=/tmp/replicalab-runtime\nDOCKER_GID=%s\n' "$(stat -c %g /var/run/docker.sock)" > .env
+          sudo install -d -o 10001 -g 10001 /tmp/replicalab-runtime
+          docker compose build
+          docker compose up -d --wait
+          curl -fsS http://localhost:3000/login > /dev/null
+          docker compose exec -T api python3 -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8000/health/ready').read())"
+      - if: failure()
+        run: docker compose logs

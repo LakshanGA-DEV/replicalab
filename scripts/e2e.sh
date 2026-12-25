@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Starts API, worker and web in a temporary folder, runs the demonstration and the browser tests.
+# E2E_SANDBOX=process runs without Docker. The repository experiment of the demonstration is then left out.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+export REPLICALAB_DATABASE_URL="sqlite:///$work/app.db" REPLICALAB_STORAGE_DIR="$work/storage" REPLICALAB_RUNTIME_DIR="$work/runtime"
+export REPLICALAB_SANDBOX="${E2E_SANDBOX:-docker}" REPLICALAB_AUTH_RATE_LIMIT_PER_MINUTE=500 REPLICALAB_RATE_LIMIT_PER_MINUTE=6000
+export DEMO_PASSWORD="e2e-$(date +%s)-password"
+pids=()
+trap 'kill "${pids[@]}" 2>/dev/null || true; rm -rf "$work"' EXIT
+cd "$root/backend"
+uv run replicalab demo --password "$DEMO_PASSWORD" > "$work/demo.json"
+uv run replicalab evaluate --split held-out > /dev/null
+uv run replicalab serve > "$work/api.log" 2>&1 & pids+=($!)
+uv run replicalab worker > "$work/worker.log" 2>&1 & pids+=($!)
+cd "$root/frontend"
+npm run build > "$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }
+npm start > "$work/web.log" 2>&1 & pids+=($!)
+for _ in $(seq 60); do curl -fs http://localhost:3000/login > /dev/null && curl -fs http://127.0.0.1:8000/health/ready > /dev/null && break; sleep 1; done
+npx playwright test "$@"
