@@ -195,7 +195,7 @@ def approve(
             f"separate confirmation above {project.approval_cpu_seconds}.",
             code="cost_confirmation_required", details={"cpu_seconds": threshold},
         )  # fmt: skip
-    usage.check_execution_quota(db, project, expected)
+    usage.check_execution_quota(db, project, user.id, expected)
     exp.protocol_id = protocol.id
     exp.approved_by, exp.approved_at = user.id, utcnow()
     for i, seed in enumerate(seeds):

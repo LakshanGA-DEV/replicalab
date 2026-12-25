@@ -2309,6 +2309,19 @@
             ],
             "title": "Max Concurrent Runs"
           },
+          "member_cpu_seconds": {
+            "anyOf": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Cpu Seconds"
+          },
           "monthly_cpu_seconds": {
             "anyOf": [
               {
@@ -2362,6 +2375,10 @@
             "title": "Max Concurrent Runs",
             "type": "integer"
           },
+          "member_cpu_seconds": {
+            "title": "Member Cpu Seconds",
+            "type": "integer"
+          },
           "monthly_cpu_seconds": {
             "title": "Monthly Cpu Seconds",
             "type": "integer"
@@ -2385,6 +2402,7 @@
           "role",
           "max_concurrent_runs",
           "monthly_cpu_seconds",
+          "member_cpu_seconds",
           "monthly_llm_tokens"
         ],
         "title": "OrganizationOut",

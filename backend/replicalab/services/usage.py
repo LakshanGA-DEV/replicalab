@@ -63,7 +63,9 @@ def quota_status(db: Session, org: Organization) -> dict[str, Any]:
     }
 
 
-def check_execution_quota(db: Session, project: Project, estimated_cpu_seconds: float) -> None:
+def check_execution_quota(
+    db: Session, project: Project, user_id: str, estimated_cpu_seconds: float
+) -> None:
     """Refuse a new experiment that would not fit. Running experiments are never stopped."""
     org = db.get(Organization, project.organization_id)
     assert org is not None
@@ -75,6 +77,11 @@ def check_execution_quota(db: Session, project: Project, estimated_cpu_seconds: 
         )
     if status["cpu_seconds"]["used"] + estimated_cpu_seconds > org.monthly_cpu_seconds:
         raise QuotaExceeded("This experiment would exceed the organization's monthly CPU quota.")
+    if org.member_cpu_seconds:
+        used = month_total(db, UsageRecord.cpu_seconds, UsageRecord.organization_id == org.id,
+                           UsageRecord.user_id == user_id)  # fmt: skip
+        if used + estimated_cpu_seconds > org.member_cpu_seconds:
+            raise QuotaExceeded("This experiment would exceed your personal monthly CPU quota.")
     if project.monthly_cpu_seconds is not None:
         used = month_total(db, UsageRecord.cpu_seconds, UsageRecord.project_id == project.id)
         if used + estimated_cpu_seconds > project.monthly_cpu_seconds:

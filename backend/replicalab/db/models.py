@@ -99,6 +99,8 @@ class Organization(Base):
     name: Mapped[str] = mapped_column(String(120))
     max_concurrent_runs: Mapped[int]
     monthly_cpu_seconds: Mapped[int]
+    # Limit for each person. 0 means that only the limits above apply.
+    member_cpu_seconds: Mapped[int] = mapped_column(default=0, server_default="0")
     monthly_llm_tokens: Mapped[int]
 
 

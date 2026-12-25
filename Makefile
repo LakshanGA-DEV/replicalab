@@ -34,8 +34,11 @@ types: ## Write the API description and generate the frontend types from it
 	$(PY) replicalab openapi ../frontend/openapi.json
 	cd frontend && npm run types
 
+docs: ## Write the API and database references from the code
+	$(PY) python ../scripts/generate_docs.py
+
 lint: ## Check style and types on both sides
-	$(PY) ruff check . && uv run ruff format --check . && uv run mypy
+	$(PY) ruff check . && uv run ruff format --check . && uv run mypy && uv run python ../scripts/generate_docs.py --check
 	cd frontend && npm run lint && npm run typecheck
 
 test: ## Run all tests that need no browser. Docker tests run when the image exists
@@ -51,6 +54,9 @@ e2e: ## Start a temporary installation and test it in a browser
 load: ## Measure response times against a running installation
 	$(PY) python ../scripts/load_test.py
 
+measure: ## Time papers, uploads, experiments and reports against a running installation
+	$(PY) python ../scripts/measure.py
+
 restore-drill: ## Back up and restore PostgreSQL and compare every row count and file
 	./scripts/restore_drill.sh
 
@@ -65,4 +71,4 @@ sbom: ## Write a software bill of materials for both sides
 	cd backend && uv export --quiet --no-dev --format cyclonedx1.5 -o ../sbom/backend.cdx.json
 	cd frontend && npm sbom --omit=dev --sbom-format cyclonedx > ../sbom/frontend.cdx.json
 
-.PHONY: help install images image-torch dev worker demo evaluate types lint test test-postgres e2e load restore-drill audit sbom
+.PHONY: help install images image-torch dev worker demo evaluate types lint test test-postgres e2e load restore-drill audit sbom docs measure

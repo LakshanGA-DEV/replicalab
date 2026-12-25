@@ -10,9 +10,9 @@ import { useApi, useMe, useSend } from "@/lib/hooks";
 function Organization({ o }: { o: S<"OrganizationOut"> }) {
   const manage = ["OWNER", "ADMINISTRATOR"].includes(o.role);
   const members = useApi<S<"MemberOut">[]>(`/organizations/${o.id}/members`);
-  const [form, setForm] = useState({ name: o.name, max_concurrent_runs: String(o.max_concurrent_runs), monthly_cpu_seconds: String(o.monthly_cpu_seconds), monthly_llm_tokens: String(o.monthly_llm_tokens) });
-  const save = useSend(() => api(`/organizations/${o.id}`, { method: "PATCH", json: { name: form.name, max_concurrent_runs: Number(form.max_concurrent_runs), monthly_cpu_seconds: Number(form.monthly_cpu_seconds), monthly_llm_tokens: Number(form.monthly_llm_tokens) } }), { text: "Organization saved." });
-  const number = (k: "max_concurrent_runs" | "monthly_cpu_seconds" | "monthly_llm_tokens", label: string) => <Field label={label}>{(p) => <Input {...p} type="number" min={k === "max_concurrent_runs" ? 1 : 0} required disabled={!manage} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>;
+  const [form, setForm] = useState({ name: o.name, max_concurrent_runs: String(o.max_concurrent_runs), monthly_cpu_seconds: String(o.monthly_cpu_seconds), monthly_llm_tokens: String(o.monthly_llm_tokens), member_cpu_seconds: String(o.member_cpu_seconds) });
+  const save = useSend(() => api(`/organizations/${o.id}`, { method: "PATCH", json: { name: form.name, max_concurrent_runs: Number(form.max_concurrent_runs), monthly_cpu_seconds: Number(form.monthly_cpu_seconds), monthly_llm_tokens: Number(form.monthly_llm_tokens), member_cpu_seconds: Number(form.member_cpu_seconds) } }), { text: "Organization saved." });
+  const number = (k: "max_concurrent_runs" | "monthly_cpu_seconds" | "monthly_llm_tokens" | "member_cpu_seconds", label: string) => <Field label={label}>{(p) => <Input {...p} type="number" min={k === "max_concurrent_runs" ? 1 : 0} required disabled={!manage} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />}</Field>;
   return (
     <div className="space-y-5">
       <Panel title="Members" note="Administrators and owners see every project of the organization. Others see only projects they belong to.">
@@ -22,7 +22,7 @@ function Organization({ o }: { o: S<"OrganizationOut"> }) {
       <Panel title="Organization">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <Field label="Name">{(p) => <Input {...p} required maxLength={120} disabled={!manage} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
-          <div className="grid gap-4 sm:grid-cols-3">{number("max_concurrent_runs", "Experiments at the same time")}{number("monthly_cpu_seconds", "CPU seconds per month")}{number("monthly_llm_tokens", "Model tokens per month")}</div>
+          <div className="grid gap-4 sm:grid-cols-2">{number("max_concurrent_runs", "Experiments at the same time")}{number("monthly_cpu_seconds", "CPU seconds per month")}{number("member_cpu_seconds", "CPU seconds per person and month (0: no limit)")}{number("monthly_llm_tokens", "Model tokens per month")}</div>
           {manage ? <div className="flex justify-end"><Button type="submit" tone="primary" busy={save.isPending}>Save</Button></div> : null}
         </form>
       </Panel>

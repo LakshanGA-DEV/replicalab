@@ -201,6 +201,15 @@ def test_invitations_belong_to_their_address(lab, new_user):
     guest.ok("GET", lab.root, 404)
 
 
+def test_closed_registration_admits_only_invited_people(lab, new_user, app, monkeypatch):
+    monkeypatch.setitem(get_settings().__dict__, "registration_open", False)
+    lab.ok("POST", "/invitations", 201, json={"email": "guest@example.org", "role": "VIEWER"})
+    body = {"email": "stranger@example.org", "name": "Stranger", "password": PASSWORD}
+    r = TestClient(app).post("/api/v1/auth/register", json=body, headers=HEADERS)
+    assert r.status_code == 403 and "invitation" in r.json()["error"]["message"]
+    assert new_user("Guest", "guest@example.org").user["email"] == "guest@example.org"
+
+
 def test_organization_membership(client, new_user):
     org = client.ok("GET", "/me")["organizations"][0]["id"]
     person = new_user("Person")

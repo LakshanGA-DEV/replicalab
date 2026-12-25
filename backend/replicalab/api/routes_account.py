@@ -56,7 +56,8 @@ def _me(db: Db, user: User) -> sc.MeOut:
         user=sc.UserOut.model_validate(user), unread_notifications=unread or 0,
         organizations=[
             sc.OrganizationOut(id=o.id, name=o.name, role=role, max_concurrent_runs=o.max_concurrent_runs,
-                               monthly_cpu_seconds=o.monthly_cpu_seconds, monthly_llm_tokens=o.monthly_llm_tokens)
+                               monthly_cpu_seconds=o.monthly_cpu_seconds, member_cpu_seconds=o.member_cpu_seconds,
+                       monthly_llm_tokens=o.monthly_llm_tokens)
             for o, role in rows
         ],
     )  # fmt: skip

@@ -354,8 +354,16 @@ def test_quotas_and_cost_confirmation(lab):
     lab.c.ok(
         "PATCH",
         f"/organizations/{org}",
-        json={"monthly_cpu_seconds": 10_000, "max_concurrent_runs": 1},
+        json={"monthly_cpu_seconds": 10_000, "max_concurrent_runs": 1, "member_cpu_seconds": 1},
     )
+    r = lab.ok(
+        "POST",
+        f"/experiments/{exp['id']}/approve",
+        409,
+        json={"protocol_id": p["id"], "accept_cost": True},
+    )
+    assert "personal" in r["error"]["message"]
+    lab.c.ok("PATCH", f"/organizations/{org}", json={"member_cpu_seconds": 0})
     lab.ok(
         "POST",
         f"/experiments/{exp['id']}/approve",

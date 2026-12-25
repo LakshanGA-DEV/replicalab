@@ -1,0 +1,76 @@
+# System integration audit
+
+Question: do the parts work together, not only alone? Every connection below was followed in the code
+and is used by a test that crosses it.
+
+## Dependencies between services
+
+```mermaid
+flowchart TD
+  UI[Web pages] --> API
+  API --> ACC[accounts, access]
+  API --> PAP[papers]
+  API --> ART[artifacts]
+  API --> EXP[experiments]
+  API --> VER[verification]
+  API --> GRA[graph]
+  API --> REP[reports]
+  API --> USE[usage]
+  PAP --> ING[ingestion] --> EXT[extraction]
+  PAP --> PROV[providers]
+  ART --> PROV
+  EXP --> PLAN[planning]
+  EXP --> USE
+  EXP --> JOB[jobs]
+  PAP --> JOB
+  JOB --> WORK[worker] --> SAND[sandbox]
+  WORK --> VER --> ENG[engine]
+  VER --> AUDITOR[auditor]
+  REP --> VER
+  PAP & ART & EXP & VER & REP --> AUD[audit trail]
+  PAP & EXP & VER --> NOT[notifications]
+```
+
+Services depend on the scientific modules, never the other way round. The engine and the auditor do not
+import each other.
+
+## Connections
+
+Errors always travel in the same shape: `{"error": {"code", "message", "details", "trace_id"}}`.
+
+| Connection | In → out | Owner | On failure | Test | Works |
+|---|---|---|---|---|---|
+| Web → API | JSON or files → typed answers. Types are generated from `openapi.json`. | API | Message at the place of the action, retry button | `journey.spec.ts`, `test_published_api_description_is_current` | Yes |
+| API → database | Checked values → rows, one transaction per request | Services | Rollback | `test_failed_transactions_leave_nothing_behind` | Yes |
+| Database → files | Checksum → file | `core/storage` | Run blocked or audit objection | `test_lost_dataset_file`, `test_installation_check_finds_damaged_files` | Yes |
+| Sign-in → permissions | Session → role per project | `services/access` | 401, 403 or 404 | `test_every_project_route_hides_other_peoples_projects`, `test_roles` | Yes |
+| Paper → methodology | PDF → sections, tables, fields | `services/papers` | Paper `FAILED` with reason, retry | `test_from_paper_to_report`, `test_unreadable_paper_can_be_replaced` | Yes |
+| Methodology → evidence | Field → quote, page, section | `services/papers` | Field stays missing | `test_every_extracted_value_quotes_the_document` | Yes |
+| Claims → graph | Records → nodes and edges | `services/graph` | Missing parts are shown as missing | `test_from_paper_to_report` | Yes |
+| Repository → comparison | Settings from code ↔ methodology | `artifacts/repository` | Difference is listed | `test_demo_repository_against_the_paper` | Yes |
+| Dataset → plan | Profile → target, features, warnings | `planning/planner` | Plan cannot be approved | `test_invalid_configurations_are_not_stored` | Yes |
+| Plan → worker | Locked configuration → job | `services/experiments` | Same transaction, repeated request gives the same job | `test_repeated_requests_do_not_repeat_work` | Yes |
+| Worker → files | Outputs → checked artifacts with checksum | `execution/executor` | Run fails, reason is stored | `test_links_in_the_output_are_not_followed` | Yes |
+| Metrics → statistics | Predictions → metrics → intervals, tests | `verification/` | Criterion `NOT_EVALUABLE` | `test_from_paper_to_report`, `test_nan_and_missing_metrics_are_not_evaluable` | Yes |
+| Verification → second check | Stored evidence → recalculated numbers | `verification/auditor` | Decision is marked `CHALLENGED` | `test_audit_challenges_a_forged_result` | Yes |
+| Agents → services | Typed input → typed output | `agents/runtime` | Failed agent run is recorded | `test_agents_log_failures_and_cannot_use_other_tools` | Yes |
+| Verification → report | Stored records → HTML and PDF | `reporting/` | No report record | `test_from_paper_to_report` | Yes |
+| Usage → quotas | Measured time, tokens → totals | `services/usage` | New experiment refused, running ones continue | `test_quotas_and_cost_confirmation` | Yes |
+| Job state → notification | State change → message to members | `services/notify` | Written in the same transaction | `journey.spec.ts` | Yes |
+| Web state → real state | Polling every one to four seconds while something runs | API | Old data stays with a warning | `journey.spec.ts` | Yes |
+
+## Defects found by connecting the parts, now fixed
+
+| Defect | Consequence | Fix |
+|---|---|---|
+| Two runs were compared as pairs although they had different test rows | Wrong test | Pairs only when the rows are identical, otherwise an independent test with a note |
+| Paper workers looked for Docker and stopped without it | No paper was processed in containers | Only workers for experiments need Docker |
+| The demonstration ended early when another worker took its jobs | Incomplete result | It waits for all jobs of its project |
+| Settings that the template cannot use disappeared from the plan | Hidden deviation | The plan names them |
+| Projects did not move up in the list after activity | Misleading dashboard | Each audit entry updates the project |
+
+## Duplicates
+
+One implementation exists for each of these: permission check, audit entry, state change, metric,
+outside request, chart, table and form field. The auditor recalculates metrics with its own code on
+purpose. That is the only intended duplicate.

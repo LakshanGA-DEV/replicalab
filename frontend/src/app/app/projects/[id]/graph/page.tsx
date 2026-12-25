@@ -5,7 +5,7 @@ import { Beaker, BookOpen, Boxes, Columns3, Database, Dumbbell, FileCheck2, Flas
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { cx, Empty, Facts, Load, PageHeader, Panel, Status, Table } from "@/components/ui";
+import { cx, Empty, Facts, Input, Load, PageHeader, Panel, Select, Status, Table } from "@/components/ui";
 import type { S } from "@/lib/api";
 import { words } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -53,6 +53,11 @@ function Graph({ g }: { g: S<"GraphOut"> }) {
   const edges = g.edges as unknown as E[];
   const issues = g.issues as unknown as { node: string; kind: string; text: string }[];
   const [open, setOpen] = useState<string>(issues.find((i) => i.kind === "contradiction")?.node ?? nodes[0]?.id ?? "");
+  const [term, setTerm] = useState("");
+  const [kind, setKind] = useState("");
+  const kinds = [...new Set(nodes.map((n) => n.kind))];
+  const matches = (n: G) => (!kind || n.kind === kind) && `${n.label} ${n.detail} ${n.facts.map((f) => f.value).join(" ")}`.toLowerCase().includes(term.trim().toLowerCase());
+  const filtered = nodes.filter(matches);
   const laid = useMemo(() => place(nodes, edges, new Set(issues.filter((i) => i.kind === "contradiction").map((i) => i.node))), [nodes, edges, issues]);
   const lines = useMemo<Edge[]>(() => edges.map((e) => ({ id: e.id, source: e.source, target: e.target, label: open === e.source || open === e.target ? e.relation.replaceAll("_", " ") : undefined, animated: false, style: { stroke: e.state === "CONFLICT" ? "var(--bad)" : open === e.source || open === e.target ? "var(--violet)" : undefined, strokeWidth: open === e.source || open === e.target ? 2 : 1 }, labelStyle: { fill: "var(--mist)", fontSize: 11 }, labelBgStyle: { fill: "var(--void)" } })), [edges, open]);
   const item = nodes.find((n) => n.id === open);
@@ -67,8 +72,13 @@ function Graph({ g }: { g: S<"GraphOut"> }) {
   ) : null;
   return (
     <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <Input type="search" aria-label="Search the graph" placeholder="Search names, values and quotes" className="!w-72 max-w-full" value={term} onChange={(e) => setTerm(e.target.value)} />
+          <Select aria-label="Kind of part" className="!w-auto" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">Every kind</option>{kinds.map((k) => <option key={k} value={k}>{words(k)}</option>)}</Select>
+          {term || kind ? <span aria-live="polite" className="text-[0.8125rem] text-slate">{filtered.length} of {nodes.length} parts</span> : null}
+        </div>
         <div className="panel h-[78dvh] min-h-[30rem] overflow-hidden" role="region" aria-label="Methodology graph. The same content is listed in the table below.">
-          <ReactFlow nodes={laid.map((n) => ({ ...n, selected: n.id === open }))} edges={lines} nodeTypes={nodeTypes} onNodeClick={(_, n) => setOpen(n.id)} nodesDraggable={false} nodesConnectable={false} fitView fitViewOptions={{ padding: 0.06, minZoom: 0.5, maxZoom: 1 }} minZoom={0.15} proOptions={{ hideAttribution: false }}>
+          <ReactFlow nodes={laid.map((n) => ({ ...n, selected: n.id === open, style: { opacity: matches(n.data.item) ? 1 : 0.2 } }))} edges={lines} nodeTypes={nodeTypes} onNodeClick={(_, n) => setOpen(n.id)} nodesDraggable={false} nodesConnectable={false} fitView fitViewOptions={{ padding: 0.06, minZoom: 0.5, maxZoom: 1 }} minZoom={0.15} proOptions={{ hideAttribution: false }}>
             <Background gap={26} color="var(--line)" /><Controls showInteractive={false} />
             {item ? <Overlay position="top-right" className="max-h-[70%] w-72 overflow-y-auto rounded-lg border border-line-strong bg-raised p-4 max-lg:!hidden">{details}</Overlay> : null}
           </ReactFlow>
@@ -78,7 +88,7 @@ function Graph({ g }: { g: S<"GraphOut"> }) {
           {item ? <Panel title="Selected part" className="lg:hidden">{details}</Panel> : null}
         </div>
         <Panel title="All parts" flush>
-          <Table label="Parts of the graph" head={["Part", "Kind", "Detail", "State"]}>{nodes.map((n) => <tr key={n.id}><td><button type="button" className="link text-left font-medium" onClick={() => { setOpen(n.id); }}>{n.label}</button></td><td>{words(n.kind)}</td><td className="text-mist">{n.detail}</td><td>{n.state === "OK" ? "—" : <Status plain state={n.state === "CONFLICT" ? "CONFLICTING" : n.state} />}</td></tr>)}</Table>
+          <Table label="Parts of the graph" head={["Part", "Kind", "Detail", "State"]}>{filtered.map((n) => <tr key={n.id}><td><button type="button" className="link text-left font-medium" onClick={() => { setOpen(n.id); }}>{n.label}</button></td><td>{words(n.kind)}</td><td className="text-mist">{n.detail}</td><td>{n.state === "OK" ? "—" : <Status plain state={n.state === "CONFLICT" ? "CONFLICTING" : n.state} />}</td></tr>)}</Table>
         </Panel>
     </div>
   );

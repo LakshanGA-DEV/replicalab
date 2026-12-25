@@ -12,7 +12,14 @@ from replicalab.core.config import get_settings
 from replicalab.core.enums import Role
 from replicalab.core.errors import Conflict, Forbidden, Invalid, Unauthorized
 from replicalab.core.security import hash_password, new_token, token_digest, verify_password
-from replicalab.db.models import Organization, OrganizationMember, User, UserSession, utcnow
+from replicalab.db.models import (
+    Invitation,
+    Organization,
+    OrganizationMember,
+    User,
+    UserSession,
+    utcnow,
+)
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -39,9 +46,10 @@ def create_organization(db: Session, owner: User, name: str) -> Organization:
 
 
 def register(db: Session, email: str, name: str, password: str) -> User:
-    if not get_settings().registration_open:
-        raise Forbidden("Registration is closed. Ask an administrator for an account.")
     email = normalize_email(email)
+    invited = select(Invitation.id).where(Invitation.email == email, Invitation.status == "PENDING")
+    if not get_settings().registration_open and not db.scalar(invited.limit(1)):
+        raise Forbidden("Registration is closed. Ask for an invitation to a project first.")
     if len(password) < 10:
         raise Invalid("Use at least 10 characters.", details={"field": "password"})
     if db.scalar(select(User.id).where(User.email == email)):

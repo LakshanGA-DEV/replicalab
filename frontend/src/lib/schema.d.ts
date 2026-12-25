@@ -2304,6 +2304,8 @@ export interface components {
         OrganizationIn: {
             /** Max Concurrent Runs */
             max_concurrent_runs?: number | null;
+            /** Member Cpu Seconds */
+            member_cpu_seconds?: number | null;
             /** Monthly Cpu Seconds */
             monthly_cpu_seconds?: number | null;
             /** Monthly Llm Tokens */
@@ -2317,6 +2319,8 @@ export interface components {
             id: string;
             /** Max Concurrent Runs */
             max_concurrent_runs: number;
+            /** Member Cpu Seconds */
+            member_cpu_seconds: number;
             /** Monthly Cpu Seconds */
             monthly_cpu_seconds: number;
             /** Monthly Llm Tokens */

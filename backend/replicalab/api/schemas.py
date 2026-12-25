@@ -55,6 +55,7 @@ class OrganizationOut(Read):
     role: str
     max_concurrent_runs: int
     monthly_cpu_seconds: int
+    member_cpu_seconds: int
     monthly_llm_tokens: int
 
 
@@ -86,6 +87,7 @@ class OrganizationIn(Write):
     max_concurrent_runs: int | None = Field(default=None, ge=1, le=100)
     monthly_cpu_seconds: int | None = Field(default=None, ge=0, le=10**9)
     monthly_llm_tokens: int | None = Field(default=None, ge=0, le=10**10)
+    member_cpu_seconds: int | None = Field(default=None, ge=0, le=10**9)
 
 
 class MemberIn(Write):
