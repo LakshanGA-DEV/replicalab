@@ -1,11 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Network } from "lucide-react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState, type ReactNode } from "react";
 import { Split } from "@/components/project-parts";
-import { Button, Checkbox, Empty, Facts, Field, Input, LinkButton, Load, Notice, PageHeader, Panel, Select, Status, Textarea } from "@/components/ui";
+import { Button, Checkbox, cx, Empty, Facts, Field, Input, LinkButton, Load, Notice, PageHeader, Panel, Select, Status, Textarea } from "@/components/ui";
 import { api, ApiError, message, type S } from "@/lib/api";
 import { joinArguments, LIMITS, parseArguments, parseSeeds, type Config, type Estimate, type Limits, type Origin } from "@/lib/config";
 import { duration, value, words } from "@/lib/format";
@@ -17,16 +17,24 @@ const put = <T,>(o: T, path: string, v: unknown): T => {
   const [head, ...rest] = path.split(".") as [string, ...string[]];
   return { ...o, [head]: rest.length ? put((o as Record<string, unknown>)[head] ?? {}, rest.join("."), v) : v } as T;
 };
+const networks = [
+  ["mlp", "Fully connected", "Layers of units, each connected to the next. A solid start for tables."],
+  ["resnet", "Residual network", "Blocks that add to their input. The shortcut keeps very deep networks trainable."],
+  ["transformer", "Attention network", "Every column becomes a token, and attention lets the columns look at each other."],
+  ["plain", "Deep, without shortcuts", "The residual network with its shortcuts removed. Useful as a comparison."],
+] as const;
+const schedules = [["constant", "Constant"], ["step", "Divide by 10 after 50% and 75%"], ["cosine", "Cosine down to zero"], ["warmup", "Warm-up, then decay"]] as const;
 const number = (raw: string) => (raw.trim() === "" || !Number.isFinite(Number(raw)) ? null : Number(raw));
 
 function Form({ project, draft, parent, dataset }: { project: string; draft: S<"DraftOut">; parent: S<"ExperimentOut"> | null; dataset: S<"DatasetVersionOut"> }) {
   const router = useRouter();
   const base = draft.config as unknown as Config;
-  const start = (parent?.config as unknown as Config | undefined) ?? base;
+  const before = parent?.config as unknown as Config | undefined;
+  const start = before ? { ...before, training: { ...base.training, ...before.training } } : base;
   const options = draft.models as unknown as Options;
   const origins = draft.origins as unknown as Record<string, Origin>;
   const [c, setC] = useState<Config>(start);
-  const [limits, setLimits] = useState<Limits>({ ...LIMITS, ...((parent?.limits as unknown as Limits) ?? {}) });
+  const [limits, setLimits] = useState<Limits>({ ...LIMITS, ...(start.framework === "pytorch" ? { memory_mb: 2048 } : {}), ...((parent?.limits as unknown as Limits) ?? {}) });
   const [seeds, setSeeds] = useState(start.seeds.join(", "));
   const [args, setArgs] = useState(joinArguments(start.arguments));
   const [layers, setLayers] = useState(start.training.hidden_layers.join(", "));
@@ -51,7 +59,7 @@ function Form({ project, draft, parent, dataset }: { project: string; draft: S<"
   const origin = (path: string): ReactNode => {
     const o = origins[path];
     const changed = JSON.stringify(get(c, path) ?? null) !== JSON.stringify(get(base, path) ?? null);
-    if (changed) return <><Status plain state="USER" />{o?.paper_value !== null && o?.paper_value !== undefined ? <span className="text-orange"> Paper: {value(o.paper_value)}</span> : null}</>;
+    if (changed) return <><Status plain state="USER" />{o?.paper_value !== null && o?.paper_value !== undefined ? <span className="text-coral"> Paper: {value(o.paper_value)}</span> : null}</>;
     if (!o) return null;
     return <><Status plain state={o.origin} />{o.note && o.origin !== "PAPER" ? <span> {o.note}</span> : null}</>;
   };
@@ -60,6 +68,7 @@ function Form({ project, draft, parent, dataset }: { project: string; draft: S<"
   const Column = (path: string, label: string) => <Field label={label}>{(p) => <Select {...p} value={String(get(c, path) ?? "")} onChange={(e) => set(path, e.target.value)}><option value="">Choose a column</option>{columns.map((x) => <option key={x}>{x}</option>)}</Select>}</Field>;
   const limit = (k: keyof Limits, label: string, hint?: string) => <Field label={label} hint={hint}>{(p) => <Input {...p} type="number" min={0} step="any" value={String(limits[k])} onChange={(e) => setLimits({ ...limits, [k]: number(e.target.value) ?? 0 })} />}</Field>;
   const setParameter = (k: string, v: unknown) => { const next = { ...c.model.parameters }; if (v === null || v === "") delete next[k]; else next[k] = v; set("model.parameters", next); };
+  const t = c.training;
   const estimate = draft.estimate as unknown as Estimate;
   const scale = (parsedSeeds?.length ?? 0) / Math.max(1, estimate.runs);
 
@@ -80,7 +89,7 @@ function Form({ project, draft, parent, dataset }: { project: string; draft: S<"
         <Panel title="Experiment">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Name">{(p) => <Input {...p} required maxLength={160} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
-            <Field label="What runs" hint={own ? "The authors' script runs unchanged." : "Built from the paper. This is not the authors' code."}>{(p) => <Select {...p} value={c.framework} onChange={(e) => { set("framework", e.target.value); if (e.target.value === "repository" && !c.entrypoint) set("entrypoint", (repo?.inspection as { entrypoints?: string[] } | undefined)?.entrypoints?.[0] ?? ""); }}><option value="sklearn">Template: scikit-learn</option><option value="pytorch">Template: PyTorch network</option><option value="repository" disabled={!repositories.data?.length}>The authors&apos; code{repositories.data?.length ? "" : " (none attached)"}</option></Select>}</Field>
+            <Field label="What runs" hint={own ? "The authors' script runs unchanged." : "Built from the paper. This is not the authors' code."}>{(p) => <Select {...p} value={c.framework} onChange={(e) => { set("framework", e.target.value); if (e.target.value === "pytorch") setLimits((l) => ({ ...l, memory_mb: Math.max(l.memory_mb, 2048) })); if (e.target.value === "repository" && !c.entrypoint) set("entrypoint", (repo?.inspection as { entrypoints?: string[] } | undefined)?.entrypoints?.[0] ?? ""); }}><option value="sklearn">Template: scikit-learn</option><option value="pytorch">Template: PyTorch network</option><option value="repository" disabled={!repositories.data?.length}>The authors&apos; code{repositories.data?.length ? "" : " (none attached)"}</option></Select>}</Field>
             {parent ? <Field className="sm:col-span-2" label="What do you change, and why?">{(p) => <Textarea {...p} required maxLength={2000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}</Field> : null}
           </div>
         </Panel>
@@ -109,7 +118,7 @@ function Form({ project, draft, parent, dataset }: { project: string; draft: S<"
             </Panel>
             <Panel title="Preprocessing" note="Fitted on training rows only.">
               <div className="grid gap-4 sm:grid-cols-3">{Pick("preprocessing.missing", "Missing values", ["none", "mean", "median", "most_frequent", "zero", "drop"])}{Pick("preprocessing.scaling", "Scaling", ["none", "standard", "minmax", "robust"])}{Pick("preprocessing.encoding", "Categories", ["one-hot", "ordinal", "none"])}</div>
-              <fieldset className="mt-4"><legend className="mb-1.5 text-[0.8125rem] font-medium">Columns to leave out</legend><div className="flex flex-wrap gap-x-5 gap-y-2">{columns.filter((x) => x !== c.target).map((x) => <Checkbox key={x} label={x} checked={c.drop_columns.includes(x)} onChange={(e) => set("drop_columns", e.target.checked ? [...c.drop_columns, x] : c.drop_columns.filter((d) => d !== x))} />)}</div></fieldset>
+              <fieldset className="mt-4"><legend className="mb-1.5 text-[0.8125rem] font-medium">Columns to leave out</legend><details open={columns.length <= 20 || undefined}><summary className={cx("link w-max cursor-pointer text-[0.8125rem]", columns.length <= 20 && "sr-only")}>{c.drop_columns.length ? `${c.drop_columns.length} of ${columns.length - 1} left out` : `All ${columns.length - 1} columns are used`}</summary><div className="mt-2 grid max-h-64 grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-2 overflow-y-auto">{columns.filter((x) => x !== c.target).map((x) => <Checkbox key={x} label={x} checked={c.drop_columns.includes(x)} onChange={(e) => set("drop_columns", e.target.checked ? [...c.drop_columns, x] : c.drop_columns.filter((d) => d !== x))} />)}</div></details></fieldset>
             </Panel>
             {c.framework === "sklearn" ? (
               <Panel title="Model">
@@ -123,12 +132,36 @@ function Form({ project, draft, parent, dataset }: { project: string; draft: S<"
                 </div>
               </Panel>
             ) : (
-              <Panel title="Network and training" note="A fully connected network. Other architectures need the authors' code.">
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <Field label="Hidden layers" hint={origin("training.hidden_layers") ?? "Units per layer, separated by commas"}>{(p) => <Input {...p} value={layers} onChange={(e) => setLayers(e.target.value)} />}</Field>
-                  {Num("training.epochs", "Epochs", "1")}{Num("training.batch_size", "Batch size", "1")}{Num("training.learning_rate", "Learning rate")}{Pick("training.optimizer", "Optimizer", ["adam", "adamw", "sgd", "rmsprop"])}{Num("training.weight_decay", "Weight decay")}{Num("training.dropout", "Dropout")}{Num("training.early_stopping_patience", "Early stopping patience", "1")}
-                </div>
-              </Panel>
+              <>
+                <Panel title="Network" icon={Network} note="These networks work on tables. Images and text need the authors' code.">
+                  <fieldset>
+                    <legend className="sr-only">Architecture</legend>
+                    <div className="grid gap-3 sm:grid-cols-2">{networks.map(([k, label, text]) => (
+                      <label key={k} className={cx("tile flex cursor-pointer gap-3 p-3.5 has-focus-visible:outline-2 has-focus-visible:outline-coral", t.architecture === k ? "selected" : "hover:border-line-strong")}>
+                        <input type="radio" name="architecture" value={k} checked={t.architecture === k} onChange={() => set("training.architecture", k)} className="mt-0.5 size-4 shrink-0 accent-[var(--coral-fill)]" />
+                        <span><span className="block font-medium">{label}</span><span className="block text-xs text-mist">{text}</span></span>
+                      </label>))}</div>
+                  </fieldset>
+                  {origin("training.architecture") ? <p className="mt-2 text-xs text-slate">{origin("training.architecture")}</p> : null}
+                  <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                    {t.architecture === "mlp" ? <Field label="Hidden layers" hint={origin("training.hidden_layers") ?? "Units per layer, separated by commas"}>{(p) => <Input {...p} value={layers} onChange={(e) => setLayers(e.target.value)} />}</Field> : <>
+                      {Num("training.blocks", "Blocks", "1")}{Num("training.width", t.architecture === "transformer" ? "Width of a token" : "Width", "1")}{t.architecture === "transformer" ? Num("training.heads", "Attention heads", "1") : null}{Num("training.feedforward", "Width inside a block", "1")}
+                    </>}
+                    {Num("training.dropout", "Dropout")}
+                  </div>
+                  {t.architecture === "transformer" && t.width % t.heads ? <p role="alert" className="mt-3 text-xs text-bad">The width has to be a multiple of the heads.</p> : null}
+                </Panel>
+                <Panel title="Training">
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    {Num("training.epochs", "Epochs", "1")}{Num("training.batch_size", "Batch size", "1")}{Num("training.learning_rate", "Learning rate")}{Pick("training.optimizer", "Optimizer", ["adam", "adamw", "sgd", "rmsprop"])}
+                    {["sgd", "rmsprop"].includes(t.optimizer) ? Num("training.momentum", "Momentum") : <>{Num("training.beta1", "Beta 1")}{Num("training.beta2", "Beta 2")}</>}
+                    {Num("training.weight_decay", "Weight decay")}{c.task === "classification" ? Num("training.label_smoothing", "Label smoothing") : null}
+                    <Field label="Learning-rate schedule" hint={origin("training.schedule")}>{(p) => <Select {...p} value={t.schedule} onChange={(e) => { set("training.schedule", e.target.value); if (e.target.value === "warmup" && !t.warmup_steps) set("training.warmup_steps", 100); }}>{schedules.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</Select>}</Field>
+                    {t.schedule === "warmup" ? Num("training.warmup_steps", "Warm-up steps", "1") : null}
+                    {Num("training.early_stopping_patience", "Early stopping patience", "1")}
+                  </div>
+                </Panel>
+              </>
             )}
           </>
         )}

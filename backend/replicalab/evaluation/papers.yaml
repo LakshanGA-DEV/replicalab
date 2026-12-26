@@ -1,8 +1,9 @@
 # Published papers with known answers, written down from the text of each paper before the extractor
 # saw it. Only facts are stored here. The papers are downloaded from the publisher's own repository
-# (Proceedings of Machine Learning Research).
+# (Proceedings of Machine Learning Research) or from arXiv.
 #
 # table     one results table of the paper with every value of a supported metric in it
+# tables    the same for several tables of one paper
 # labels    a few of its values with the words that say which method and dataset they belong to
 # settings  all values that the paper itself uses for a setting; left out for the second set
 #
@@ -12,10 +13,15 @@
 # Both sets were drawn at random (seeds 20261225 and 20261226) from papers with a results table.
 # Only the first run on a set is a fair estimate for papers that nobody has looked at. Its errors
 # were then used to improve the rules, so later scores on the same papers are better than that.
-version: pmlr-2
+#
+# The third set was chosen, not drawn: three well-known papers (attention, residual networks and
+# word vectors) with all of their results tables. Metrics that the platform cannot calculate, such
+# as BLEU, are included. They are read from arXiv, which is not needed for the first two sets.
+version: papers-3
 first_runs:
   held-out: {papers: 12, values: 260, right: 153, extracted: 227, previous_release: {right: 36, extracted: 36}}
   fresh: {papers: 8, values: 357, right: 151, extracted: 161}
+  landmark: {papers: 3, values: 277, right: 142, extracted: 149}
 papers:
   - id: v174-el-hay22a
     split: held-out
@@ -266,3 +272,94 @@ papers:
         0.9487, 0.8566]
     labels:
       - ["roc_auc", 0.9809, "AMP", "SVHN", "CIFAR-10"]
+  - id: arxiv-1706.03762
+    split: landmark
+    url: https://arxiv.org/pdf/1706.03762v7
+    sha256: bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697
+    tables:
+      "2":
+        bleu: [23.75, 39.2, 24.6, 39.92, 25.16, 40.46, 26.03, 40.56, 40.4, 26.3, 41.16, 26.36,
+          41.29, 27.3, 38.1, 28.4, 41.8]
+      "3":
+        perplexity: [4.92, 5.29, 5, 4.91, 5.01, 5.16, 5.01, 6.11, 5.19, 4.88, 5.75, 4.66, 5.12,
+          4.75, 5.77, 4.95, 4.67, 5.47, 4.92, 4.33]
+        bleu: [25.8, 24.9, 25.5, 25.8, 25.4, 25.1, 25.4, 23.7, 25.3, 25.5, 24.5, 26, 25.4, 26.2,
+          24.6, 25.5, 25.3, 25.7, 25.7, 26.4]
+      "4":
+        f1: [0.883, 0.904, 0.904, 0.917, 0.913, 0.913, 0.913, 0.921, 0.921, 0.927, 0.93, 0.933]
+    labels:
+      - ["bleu", 28.4, "Transformer (big)", "EN-DE"]
+      - ["bleu", 41.8, "Transformer (big)", "EN-FR"]
+      - ["perplexity", 4.33, "big", "dev"]
+      - ["f1", 0.927, "Transformer (4 layers)", "WSJ 23"]
+    settings: {optimizer: [Adam]}
+  - id: arxiv-1512.03385
+    split: landmark
+    url: https://arxiv.org/pdf/1512.03385v1
+    sha256: 1e0651b6810ecba34a3dbc5b5b0209226f889004607c1f203540a48d64e5a93a
+    tables:
+      "2":
+        error_rate: [0.2794, 0.2788, 0.2854, 0.2503]
+      "3":
+        error_rate: [0.2807, 0.2427, 0.2854, 0.2503, 0.2452, 0.2419, 0.2285, 0.2175, 0.2143]
+        top5_error: [0.0933, 0.0915, 0.0738, 0.1002, 0.0776, 0.0746, 0.074, 0.0671, 0.0605,
+          0.0571]
+      "4":
+        error_rate: [0.244, 0.2159, 0.2199, 0.2184, 0.2153, 0.2074, 0.1987, 0.1938]
+        top5_error: [0.0843, 0.0789, 0.071, 0.0571, 0.0581, 0.0571, 0.056, 0.0525, 0.046,
+          0.0449]
+      "5":
+        top5_error: [0.0732, 0.0666, 0.068, 0.0494, 0.0482, 0.0357]
+      "6":
+        error_rate: [0.0938, 0.0881, 0.0822, 0.0839, 0.0754, 0.088, 0.0875, 0.0751, 0.0717,
+          0.0697, 0.0643, 0.0793]
+      "7":
+        map: [0.732, 0.704, 0.764, 0.738]
+      "8":
+        map: [0.415, 0.212, 0.484, 0.272]
+      "9":
+        map: [0.415, 0.212, 0.484, 0.272, 0.499, 0.299, 0.511, 0.3, 0.533, 0.322, 0.538, 0.325,
+          0.557, 0.349, 0.59, 0.374]
+      "10":
+        map: [0.732, 0.764, 0.856]
+      "11":
+        map: [0.704, 0.738, 0.838]
+      "12":
+        map: [0.439, 0.605, 0.588, 0.636, 0.621]
+    labels:
+      - ["error_rate", 0.2143, "ResNet-152"]
+      - ["top5_error", 0.0571, "ResNet-152"]
+      - ["error_rate", 0.0643, "ResNet", "110"]
+      - ["map", 0.838, "baseline+++", "COCO+07++12"]
+      - ["map", 0.374, "ensemble", "COCO test-dev", "@[.5, .95]"]
+    settings: {optimizer: [SGD], learning_rate: [0.1, 0.01, 0.001], batch_size: [256, 128, 8, 16]}
+  - id: arxiv-1301.3781
+    split: landmark
+    url: https://arxiv.org/pdf/1301.3781v3
+    sha256: a44d7e22d2005752271c9cc1929c6462d4c8270916b063977992a883e3a54362
+    tables:
+      "2":
+        accuracy: [0.134, 0.157, 0.186, 0.191, 0.225, 0.232, 0.194, 0.231, 0.278, 0.287, 0.334,
+          0.322, 0.232, 0.292, 0.353, 0.386, 0.437, 0.459, 0.24, 0.301, 0.365, 0.408, 0.466,
+          0.504]
+      "3":
+        accuracy: [0.09, 0.36, 0.35, 0.23, 0.53, 0.47, 0.24, 0.64, 0.61, 0.55, 0.59, 0.56]
+      "4":
+        accuracy: [0.093, 0.123, 0.11, 0.014, 0.026, 0.021, 0.014, 0.022, 0.018, 0.018, 0.091,
+          0.058, 0.033, 0.132, 0.088, 0.049, 0.184, 0.127, 0.086, 0.365, 0.246, 0.133, 0.116,
+          0.123, 0.129, 0.264, 0.203, 0.279, 0.558, 0.432, 0.342, 0.645, 0.508, 0.155, 0.531,
+          0.361, 0.5, 0.559, 0.533]
+      "5":
+        accuracy: [0.155, 0.531, 0.361, 0.5, 0.559, 0.533, 0.138, 0.499, 0.336, 0.161, 0.526,
+          0.361, 0.154, 0.533, 0.362, 0.456, 0.522, 0.492, 0.522, 0.551, 0.538, 0.567, 0.545,
+          0.555]
+      "6":
+        accuracy: [0.342, 0.645, 0.508, 0.573, 0.689, 0.637, 0.661, 0.651, 0.656]
+      "7":
+        accuracy: [0.39, 0.49, 0.548, 0.554, 0.48, 0.589]
+    labels:
+      - ["accuracy", 0.504, "600", "783M"]
+      - ["accuracy", 0.656, "Skip-gram", "Total"]
+      - ["accuracy", 0.589, "Skip-gram + RNNLMs"]
+      - ["accuracy", 0.64, "CBOW", "Syntactic"]
+    settings: {optimizer: [SGD, Adagrad], learning_rate: [0.025], epochs: [3, 1]}

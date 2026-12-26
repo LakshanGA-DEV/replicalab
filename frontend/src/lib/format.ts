@@ -95,3 +95,14 @@ export function ticks(low: number, high: number, count = 5): number[] {
   for (let v = Math.ceil(low / step) * step; v <= high + step * 1e-9; v += step) out.push(Number(v.toPrecision(12)));
   return out;
 }
+
+const MODELS: Record<string, string> = { mlp: "MLP", cnn: "CNN", rnn: "RNN", svm: "SVM", knn: "k-NN", resnet: "Residual network", transformer: "Transformer", word_embedding: "Word embedding" };
+const NETWORKS: Record<string, string> = { mlp: "Fully connected", resnet: "Residual network", transformer: "Attention network", plain: "Deep, without shortcuts" };
+export const networkName = (key: string) => NETWORKS[key] ?? words(key);
+
+/** The last part of a setting's path, as words: "training.learning_rate" is "Learning rate". */
+export const settingName = (path: string) => words(path.split(".").at(-1) ?? path);
+export const modelName = (key: string) => MODELS[key] ?? words(key);
+
+/** The end of an axis from zero that holds a share, with a little room above it. */
+export const axisEnd = (top: number) => [0.1, 0.2, 0.4, 0.6, 0.8, 1].find((m) => m >= top * 1.1) ?? 1;

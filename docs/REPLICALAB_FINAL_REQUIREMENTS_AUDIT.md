@@ -14,7 +14,7 @@ and with eight experiments of known outcome. About half of the
 results of a new paper are found, and nearly all of those are right. Uncertain: how well this works outside
 machine learning, and whether the default criteria suit every field. The researcher sets the criteria.
 
-**Engineering.** All tests, type checks and builds passed on 25 December 2026. Numbers are in
+**Engineering.** All tests, type checks and builds passed on 26 December 2026. Numbers are in
 [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
 
 **Security.** Isolation between projects and between code and host was attacked in tests and held.

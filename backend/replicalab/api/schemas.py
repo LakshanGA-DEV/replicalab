@@ -185,6 +185,8 @@ class OverviewOut(BaseModel):
     latest_experiment: J | None
     latest_verification: J | None
     counts: dict[str, int]
+    workflow: list[J] = []
+    board: J = {}
 
 
 class DashboardOut(BaseModel):
@@ -420,6 +422,7 @@ class MetricOut(BaseModel):
     needs: str
     lower: float | None
     upper: float | None
+    computable: bool
     implementation: str
 
 

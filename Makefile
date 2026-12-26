@@ -10,11 +10,11 @@ install: ## Install the backend and the frontend
 	cd frontend && npm ci
 
 images: ## Build the sandbox image for scikit-learn experiments and repositories
-	docker build --build-arg BASE_IMAGE=$(IMAGE) -t replicalab/runner-sklearn:1.1.0 backend/runner
+	docker build --build-arg BASE_IMAGE=$(IMAGE) -t replicalab/runner-sklearn:1.2.0 backend/runner
 
 image-torch: ## Build the sandbox image for PyTorch experiments (large)
 	docker build --build-arg BASE_IMAGE=$(IMAGE) --build-arg REQUIREMENTS=requirements-torch.txt \
-	  --build-arg EXTRA_INDEX=https://download.pytorch.org/whl/cpu -t replicalab/runner-torch:1.1.0 backend/runner
+	  --build-arg EXTRA_INDEX=https://download.pytorch.org/whl/cpu -t replicalab/runner-torch:1.2.0 backend/runner
 
 dev: ## Run API, worker and web together. Open http://localhost:3000
 	@trap 'kill 0' INT TERM EXIT; (cd backend && uv run replicalab serve) & (sleep 4; cd backend && uv run replicalab worker) & \
@@ -30,7 +30,7 @@ evaluate: ## Measure extraction and decision quality and store the results
 	$(PY) replicalab evaluate --split development
 	$(PY) replicalab evaluate --split held-out
 
-evaluate-papers: ## Measure reading of 20 published papers (downloads them once)
+evaluate-papers: ## Measure reading of 23 published papers (downloads them once)
 	$(PY) replicalab evaluate --split papers --folder var/papers
 
 types: ## Write the API description and generate the frontend types from it

@@ -1,6 +1,6 @@
 # Verification protocol
 
-The decision is made by `verification/engine.py`, version 1.1.0. It is a pure function: the same
+The decision is made by `verification/engine.py`, version 1.2.0. It is a pure function: the same
 stored evidence always gives the same decision. No language model takes part.
 
 ## Before the first run

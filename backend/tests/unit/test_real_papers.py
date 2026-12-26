@@ -12,14 +12,20 @@ EVIDENCE = Candidate(0, "", 0, 1, "Table 1")
 
 def test_every_paper_has_a_checksum_an_address_and_answers():
     data = real_papers.load()
-    assert len({p["id"] for p in data["papers"]}) == len(data["papers"]) == 20
+    assert len({p["id"] for p in data["papers"]}) == len(data["papers"]) == 23
     for p in data["papers"]:
         assert p["split"] in data["first_runs"] and len(p["sha256"]) == 64
-        assert p["url"].startswith("https://raw.githubusercontent.com/mlresearch/")
+        source = (
+            "https://arxiv.org/pdf/"
+            if p["split"] == "landmark"
+            else "https://raw.githubusercontent.com/mlresearch/"
+        )
+        assert p["url"].startswith(source)
     for split, r in data["first_runs"].items():
         mine = [p for p in data["papers"] if p["split"] == split]
         assert r["papers"] == len(mine)
-        assert r["values"] == sum(len(v) for p in mine for v in p["results"].values())
+        tables = [t for p in mine for t in real_papers._tables(p).values()]
+        assert r["values"] == sum(len(v) for t in tables for v in t.values())
 
 
 def test_the_first_run_is_reported_as_it_was():
@@ -27,6 +33,19 @@ def test_the_first_run_is_reported_as_it_was():
         "precision": 0.674, "recall": 0.5885, "f1": 0.6283, "found": 227, "right": 153, "expected": 260}  # fmt: skip
     assert real_papers.first_run("fresh") == {
         "precision": 0.9379, "recall": 0.423, "f1": 0.583, "found": 161, "right": 151, "expected": 357}  # fmt: skip
+    assert real_papers.first_run("landmark") == {
+        "precision": 0.953, "recall": 0.5126, "f1": 0.6667, "found": 149, "right": 142, "expected": 277}  # fmt: skip
+
+
+def test_a_set_that_is_out_of_reach_does_not_stop_the_others(monkeypatch, capsys):
+    def run(split, folder=None):
+        if split == "landmark":
+            raise Unavailable("arXiv is not responding.")
+        return {"split": split}
+
+    monkeypatch.setattr(real_papers, "run", run)
+    assert set(real_papers.run_all(save=False)) == {"held-out", "fresh"}
+    assert "Skipped the set landmark: arXiv is not responding." in capsys.readouterr().err
 
 
 def test_each_printed_value_counts_once():

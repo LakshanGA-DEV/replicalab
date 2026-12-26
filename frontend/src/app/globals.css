@@ -5,15 +5,16 @@
 @import "@xyflow/react/dist/style.css";
 
 /*
- * Aurora Voltage. Each neon has one meaning:
- *   violet  what you can act on
- *   magenta what waits for a person
- *   orange  what the paper says
- *   blue    what the platform measured
- * Status colors (good, warn, bad, idle) are separate and always come with an icon or a word.
+ * The colors of the ReplicaLab design board. Each one has a meaning:
+ *   coral      what you can act on, and what the paper says
+ *   amber      what waits for a person, and what is only partly settled
+ *   turquoise  what the platform measured
+ *   graphite   everything that holds the content
+ * Status colors always come with an icon or a word.
  */
 @theme inline {
-  --font-display: "Space Grotesk Variable", "Space Grotesk", sans-serif;
+  --font-display: "Inter Variable", "Space Grotesk Variable", Inter, sans-serif;
+  --font-brand: "Space Grotesk Variable", "Space Grotesk", sans-serif;
   --font-sans: "Inter Variable", Inter, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", monospace;
   --color-void: var(--void);
@@ -25,73 +26,96 @@
   --color-ink: var(--ink);
   --color-mist: var(--mist);
   --color-slate: var(--slate);
-  --color-violet: var(--violet);
-  --color-magenta: var(--magenta);
-  --color-orange: var(--orange);
-  --color-blue: var(--blue);
+  --color-coral: var(--coral);
+  --color-amber: var(--amber);
+  --color-teal: var(--teal);
+  --color-sky: var(--sky);
   --color-good: var(--good);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-idle: var(--idle);
-  --color-on-violet: var(--on-violet);
+  --color-on-coral: var(--on-coral);
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
   --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-md: 9px;
+  --radius-lg: 14px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
   color-scheme: dark;
-  --void: #090716;
-  --nebula: #120d25;
-  --surface: #1b1433;
-  --raised: #251c43;
-  --line: rgb(184 174 207 / 0.13);
-  --line-strong: rgb(184 174 207 / 0.26);
-  --ink: #f5f3fc;
-  --mist: #b8aecf;
-  --slate: #948db0; /* Muted Slate #77718E, lifted until small text passes 4.5:1 */
-  --violet: #a855f7;
-  --violet-text: #c79bff;
-  --violet-fill: #9333ea;
-  --on-violet: #ffffff;
-  --magenta: #ff3dab;
-  --magenta-text: #ff7cc6;
-  --orange: #ff873d;
-  --blue: #66d9ff;
-  --good: #34d399;
-  --warn: #fbbf24;
-  --bad: #ff8080;
-  --idle: #a5a0b8;
-  --glow: 168 85 247;
+  --outer: #06070b;
+  --void: #0a0b11;
+  --nebula: #0b0d14;
+  --surface: #0f1219;
+  --surface-high: #171a22;
+  --raised: #1b212b;
+  --line: rgb(255 255 255 / 0.09);
+  --line-strong: rgb(255 255 255 / 0.2);
+  --ink: #f8f8fa;
+  --mist: #c6c9d1;
+  --slate: #979ca8;
+  --coral: #ff6b6b;
+  --coral-text: #ff8b82;
+  --coral-fill: #ff6b61;
+  --on-coral: #1d0705;
+  --amber: #ffc857;
+  --teal: #00e5c6;
+  --sky: #7cc0ff;
+  --good: #2be3a4;
+  --warn: #ffc857;
+  --bad: #ff8087;
+  --idle: #abb0bc;
+  --glow: 255 107 97;
+  --edge-a: rgb(255 255 255 / 0.2);
+  --edge-b: rgb(255 255 255 / 0.07);
+  --edge-c: rgb(255 107 97 / 0.38);
+  --warmth: rgb(255 107 97 / 0.07);
+  --grid: rgb(255 255 255 / 0.1);
+  --axis: rgb(255 255 255 / 0.28);
+  --band: rgb(255 200 87 / 0.13);
+  --dot: #0b8577;
+  --on-bar: #14080a;
+  --on-mark: #06120e;
   --field: 1;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --void: #f6f4fc;
-  --nebula: #ece8f7;
+  --outer: #e9e5e2;
+  --void: #f7f5f3;
+  --nebula: #fbfaf9;
   --surface: #ffffff;
-  --raised: #f3effc;
-  --line: rgb(64 44 112 / 0.14);
-  --line-strong: rgb(64 44 112 / 0.3);
-  --ink: #1a1230;
-  --mist: #51476e;
-  --slate: #675e82;
-  --violet: #8b2fe0;
-  --violet-text: #7620c9;
-  --violet-fill: #7e22ce;
-  --magenta: #c4147a;
-  --magenta-text: #b0116c;
-  --orange: #b9480b;
-  --blue: #0b69a8;
-  --good: #03694c;
-  --warn: #8f5203;
-  --bad: #c02626;
-  --idle: #5f5a72;
-  --field: 0.28;
+  --surface-high: #ffffff;
+  --raised: #f3f0ed;
+  --line: rgb(40 26 20 / 0.13);
+  --line-strong: rgb(40 26 20 / 0.28);
+  --ink: #16181d;
+  --mist: #454a55;
+  --slate: #5f6470;
+  --coral: #c23329;
+  --coral-text: #b32a21;
+  --coral-fill: #c8372c;
+  --on-coral: #ffffff;
+  --amber: #885200;
+  --teal: #00705f;
+  --sky: #1c5fa8;
+  --good: #046a4b;
+  --warn: #885200;
+  --bad: #bb2433;
+  --idle: #5c616c;
+  --edge-a: rgb(40 26 20 / 0.16);
+  --edge-b: rgb(40 26 20 / 0.1);
+  --edge-c: rgb(200 55 44 / 0.4);
+  --warmth: rgb(200 55 44 / 0.025);
+  --grid: rgb(40 26 20 / 0.12);
+  --axis: rgb(40 26 20 / 0.35);
+  --band: rgb(200 130 0 / 0.15);
+  --dot: #7cc9bd;
+  --on-bar: #ffffff;
+  --on-mark: #ffffff;
+  --field: 0.35;
 }
 
 @layer base {
@@ -107,15 +131,15 @@
   h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
   p { text-wrap: pretty; }
   ::selection { background: rgb(var(--glow) / 0.4); }
-  :focus-visible { outline: 2px solid var(--violet-text); outline-offset: 2px; border-radius: 4px; }
+  :focus-visible { outline: 2px solid var(--coral-text); outline-offset: 2px; border-radius: 4px; }
   summary { padding-block: 0.25rem; }
   button:not(:disabled), [role="button"], summary, select { cursor: pointer; }
   * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   dialog { color: inherit; margin: auto; }
-  dialog::backdrop { background: rgb(5 3 14 / 0.7); }
+  dialog::backdrop { background: rgb(3 4 7 / 0.72); }
 }
 
-/* One light field behind the application, brightest where the page begins. */
+/* Warm light from the edges of the window, as behind the design board. */
 .aurora::before {
   content: "";
   position: fixed;
@@ -124,32 +148,96 @@
   pointer-events: none;
   opacity: var(--field);
   background:
-    radial-gradient(60rem 26rem at 78% -12rem, rgb(168 85 247 / 0.22), transparent 70%),
-    radial-gradient(38rem 20rem at 30% -14rem, rgb(255 61 171 / 0.1), transparent 70%);
+    radial-gradient(46rem 24rem at 100% -6rem, rgb(255 107 97 / 0.13), transparent 70%),
+    radial-gradient(40rem 26rem at 0% 108%, rgb(255 107 97 / 0.12), transparent 70%),
+    radial-gradient(34rem 18rem at 70% 112%, rgb(255 200 87 / 0.06), transparent 70%);
 }
 
-/* Glow levels: rest has none; hover, active and selected get progressively more. */
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+/* The glowing frame around the application. Only its edge is painted, so it never covers content. */
+.frame { display: none; }
+@media (min-width: 64rem) {
+  .frame {
+    display: block;
+    position: fixed;
+    inset: 10px;
+    z-index: 40;
+    border-radius: 18px;
+    pointer-events: none;
+    box-shadow: 0 0 26px 1px rgb(var(--glow) / 0.42), 0 0 0 40px var(--outer);
+  }
+  .frame::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 2px;
+    background: linear-gradient(115deg, var(--coral), var(--amber) 32%, var(--coral) 58%, var(--amber) 88%, var(--coral));
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .frame::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 30px -6px rgb(var(--glow) / 0.28); }
+}
+:root[data-theme="light"] .frame { box-shadow: 0 0 18px 0 rgb(var(--glow) / 0.22), 0 0 0 40px var(--outer); }
+
+@layer components {
+/* A panel has a thin edge that turns from grey to coral. */
+.panel {
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(168deg, var(--surface-high), var(--surface) 46%) padding-box,
+    linear-gradient(158deg, var(--edge-a), var(--edge-b) 48%, var(--edge-c)) border-box;
+}
+/* Panels lower on the board are lit from below. */
+.panel.warm {
+  background:
+    radial-gradient(120% 70% at 50% 118%, rgb(var(--glow) / 0.16), transparent 70%) padding-box,
+    linear-gradient(168deg, var(--surface-high), var(--surface) 46%) padding-box,
+    linear-gradient(158deg, var(--edge-a), var(--edge-b) 48%, var(--edge-c)) border-box;
+}
+.tile { border: 1px solid var(--line); border-radius: var(--radius-md); background: linear-gradient(180deg, rgb(255 255 255 / 0.035), transparent); }
+:root[data-theme="light"] .tile { background: var(--nebula); }
 .lift { transition: border-color 180ms, box-shadow 180ms; }
-.lift:hover { border-color: rgb(var(--glow) / 0.55); box-shadow: 0 0 22px -8px rgb(var(--glow) / 0.6); }
-.selected { border-color: var(--violet); box-shadow: 0 0 26px -6px rgb(var(--glow) / 0.65); }
-.primary { background: var(--violet-fill); color: var(--on-violet); transition: box-shadow 180ms, filter 180ms; }
-.primary:hover:not(:disabled) { box-shadow: 0 0 22px -4px rgb(var(--glow) / 0.85); filter: brightness(1.08); }
+.lift:hover { box-shadow: 0 0 24px -8px rgb(var(--glow) / 0.7); }
+.selected { border-color: var(--coral); box-shadow: 0 0 26px -6px rgb(var(--glow) / 0.65); }
+.primary { background: linear-gradient(180deg, color-mix(in oklab, var(--coral-fill), white 7%), var(--coral-fill)); color: var(--on-coral); font-weight: 600; transition: box-shadow 180ms, filter 180ms; }
+:root[data-theme="light"] .primary { background: var(--coral-fill); }
+.primary:hover:not(:disabled) { box-shadow: 0 0 24px -3px rgb(var(--glow) / 0.75); filter: brightness(1.05); }
 .primary:active:not(:disabled) { filter: brightness(0.94); }
 
-.tnum { font-variant-numeric: tabular-nums; }
-.link { color: var(--violet-text); text-underline-offset: 3px; }
-.link:hover { text-decoration: underline; }
+/* Where you are: the lit row of the sidebar. */
+.here { background: linear-gradient(90deg, rgb(var(--glow) / 0.36), rgb(var(--glow) / 0.24)); border-color: rgb(var(--glow) / 0.6); color: var(--ink); }
+:root[data-theme="light"] .here { background: rgb(var(--glow) / 0.16); }
 
-/* Scientific plots sit on white in both themes. */
-.plot { background: #fff; color: #1c1830; border-radius: var(--radius-md); }
+/* The card with the decision. Its edge runs from the color of the outcome to amber. */
+.verdict { --mood: var(--idle); border: 1.5px solid transparent; border-radius: var(--radius-lg); position: relative; }
+.verdict {
+  background:
+    linear-gradient(100deg, color-mix(in oklab, var(--mood) 30%, var(--surface)), color-mix(in oklab, var(--mood) 9%, var(--surface)) 62%, color-mix(in oklab, var(--amber) 13%, var(--surface))) padding-box,
+    linear-gradient(105deg, var(--mood), color-mix(in oklab, var(--mood) 55%, transparent) 42%, var(--amber)) border-box;
+  box-shadow: 0 0 26px -8px color-mix(in oklab, var(--mood) 65%, transparent);
+}
+:root[data-theme="light"] .verdict {
+  background:
+    linear-gradient(100deg, color-mix(in oklab, var(--mood) 13%, white), white 70%) padding-box,
+    linear-gradient(105deg, var(--mood), color-mix(in oklab, var(--mood) 45%, white) 42%, var(--amber)) border-box;
+}
+}
+
+.tnum { font-variant-numeric: tabular-nums; }
+.link { color: var(--coral-text); text-underline-offset: 3px; }
+.link:hover { text-decoration: underline; }
+.source { color: var(--teal); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--teal) 45%, transparent); text-underline-offset: 3px; }
+.source:hover { text-decoration-color: currentColor; }
+
+/* Charts sit on the panel itself. */
+.plot { color: var(--ink); }
 .plot text { font-family: var(--font-sans); }
 
 .skeleton { background: linear-gradient(90deg, var(--raised), var(--line-strong), var(--raised)); background-size: 200% 100%; animation: sweep 1.6s linear infinite; border-radius: 6px; }
 @keyframes sweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes rise { from { opacity: 0; translate: 0 6px; } }
 @keyframes travel { to { stroke-dashoffset: 0; } }
-@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(102 217 255 / 0.5); } 100% { box-shadow: 0 0 0 8px rgb(102 217 255 / 0); } }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--teal) 55%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
 dialog[open] { animation: rise 180ms var(--ease-out); }
 .live-dot { animation: pulse-ring 1.6s ease-out infinite; }
 
@@ -159,4 +247,4 @@ dialog[open] { animation: rise 180ms var(--ease-out); }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
-@media (forced-colors: active) { .primary, .selected { border: 2px solid ButtonText; } }
+@media (forced-colors: active) { .primary, .selected, .here { border: 2px solid ButtonText; } .frame { display: none; } }

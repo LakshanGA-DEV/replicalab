@@ -24,7 +24,7 @@ export default function Agents() {
           <li key={a.key} className="panel p-5">
             <h2 className="flex items-baseline justify-between gap-3 text-base font-semibold">{a.name}<span className="font-mono text-xs font-normal text-slate">{a.version}</span></h2>
             <p className="mt-1 text-mist">{a.responsibility}</p>
-            <p className="mt-3 flex flex-wrap gap-1.5">{a.tools.map((t) => <Tag key={t} tone="blue">{t}</Tag>)}</p>
+            <p className="mt-3 flex flex-wrap gap-1.5">{a.tools.map((t) => <Tag key={t} tone="teal">{t}</Tag>)}</p>
             <details className="mt-3 text-[0.8125rem] text-mist"><summary className="text-slate hover:text-ink">Limits</summary><ul className="mt-1.5 list-disc space-y-1 pl-4"><li>At most {a.max_attempts} {a.max_attempts === 1 ? "attempt" : "attempts"} and {duration(a.budget_seconds)}.</li>{a.failure_conditions.map((f) => <li key={f}>Stops when: {f.charAt(0).toLowerCase() + f.slice(1)}</li>)}</ul></details>
           </li>))}</ul>
       )}</Load>

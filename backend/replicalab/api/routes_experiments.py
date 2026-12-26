@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from replicalab.api import schemas as sc
@@ -26,7 +26,7 @@ from replicalab.db.models import (
     TrainingMetric,
     VerificationResult,
 )
-from replicalab.planning.config import model_options
+from replicalab.planning.config import NETWORKS, model_options
 from replicalab.services import access, artifacts, experiments, reports, verification
 from replicalab.services.access import Can
 from replicalab.verification.metrics import METRICS
@@ -48,9 +48,10 @@ def experiment_card(db: Session, e: Experiment, project_name: str) -> sc.Experim
             ExperimentRun, ExperimentRun.id == EvaluationResult.run_id).where(
             ExperimentRun.experiment_id == e.id, EvaluationResult.metric == metric))  # fmt: skip
     framework = e.config["framework"]
-    model = {"repository": e.config["entrypoint"], "pytorch": "neural network"}.get(
-        framework, e.config["model"]["name"]
-    )
+    model = {
+        "repository": e.config["entrypoint"],
+        "pytorch": NETWORKS[e.config["training"].get("architecture", "mlp")].lower(),
+    }.get(framework, e.config["model"]["name"])
     return sc.ExperimentCard(
         id=e.id, project_id=e.project_id, project_name=project_name, number=e.number, name=e.name, state=e.state,
         state_reason=e.state_reason, parent_id=e.parent_id, change_note=e.change_note, model=model.replace("_", " "),
@@ -76,12 +77,16 @@ def experiment_out(db: Session, e: Experiment) -> sc.ExperimentOut:
 
 @router.get("/experiments", tags=["Experiments"])
 def all_experiments(
-    user: CurrentUser, db: Db, page: Paged, state: str = ""
+    user: CurrentUser, db: Db, page: Paged, state: str = "", q: str = ""
 ) -> sc.Page[sc.ExperimentCard]:
     """Experiment history over every project the user can see."""
     where: list[Any] = [Experiment.project_id.in_(access.visible_projects(user))]
     if state:
         where.append(Experiment.state == state.upper())
+    if q.strip():
+        like = f"%{q.strip()[:100]}%"
+        named = select(Project.id).where(Project.name.ilike(like))
+        where.append(or_(Experiment.name.ilike(like), Experiment.project_id.in_(named)))
     total = db.scalar(select(func.count(Experiment.id)).where(*where)) or 0
     rows = db.execute(select(Experiment, Project.name).join(Project, Project.id == Experiment.project_id).where(*where)
                       .order_by(Experiment.created_at.desc()).limit(page.limit).offset(page.offset)).all()  # fmt: skip

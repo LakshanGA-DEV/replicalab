@@ -57,7 +57,7 @@ Priority: P0 essential, P1 advanced, P2 platform. `journey` and `screens` are th
 |---|---|---|---|---|---|---|
 | M4.6a | Plan with all ten parts | P0 | `planning/` | `test_from_paper_to_report`, journey | | VERIFIED COMPLETE |
 | M4.6b | scikit-learn | P0 | `planning/config`, runner | `test_from_paper_to_report` | | VERIFIED COMPLETE |
-| M4.6c | PyTorch | P0 | runner | `test_pytorch_template` | Small tabular networks, CPU | PARTIALLY IMPLEMENTED |
+| M4.6c | PyTorch | P0 | runner | `test_pytorch_template`, `test_deep_networks_learn_and_repeat`, `test_a_residual_paper_becomes_a_residual_network_for_tables` | Networks for tables, CPU | PARTIALLY IMPLEMENTED |
 | M4.6d | Reuse source code where suitable, label reconstructions | P0 | `planning/planner` | `test_repository_code_never_runs_in_the_process_sandbox`, demonstration | Python scripts that follow the output contract | VERIFIED COMPLETE |
 | M4.6e | Deviations are documented, approval before execution | P0 | `services/experiments` | `test_nothing_runs_without_approval_and_a_locked_protocol`, `test_the_plan_names_what_the_paper_states_but_the_template_cannot_use` | | VERIFIED COMPLETE |
 | M4.7a | Docker, no root, limits, no network, no secrets, cleanup | P0 | `execution/sandbox` | `test_hostile_code_reaches_nothing`, `test_memory_limit`, `test_disk_limit`, `test_process_limit`, `test_time_limit` | Shares the kernel of the host | VERIFIED COMPLETE |
@@ -82,7 +82,7 @@ Priority: P0 essential, P1 advanced, P2 platform. `journey` and `screens` are th
 | M5.4 | Tolerances per metric, fixed before the run, with time | P0 | `services/experiments` | `test_protocols_written_after_results_are_marked`, `test_tolerance_boundary_is_inclusive_and_relative_uses_the_published_value` | | VERIFIED COMPLETE |
 | M5.5 | Five outcomes with documented rules | P0 | `verification/engine` | `test_reproduced`, `test_mixed_metrics_are_partial`, `test_blocked_and_failed_experiments_say_nothing_about_the_paper` | | VERIFIED COMPLETE |
 | M5.6 | Report with all parts, HTML and PDF, no certificate | P0 | `reporting/` | `test_from_paper_to_report`, journey | | VERIFIED COMPLETE |
-| G5.1a | Metrics with definition, formula, direction, unit, averaging, source. Different kinds of F1 are never mixed. | P1 | `verification/metrics` | `test_every_metric_is_fully_described`, `test_differently_defined_metrics_are_not_comparable`, `test_unqualified_f1_is_never_compared` | | VERIFIED COMPLETE |
+| G5.1a | Metrics with definition, formula, direction, unit, averaging, source. Different kinds of F1 are never mixed. | P1 | `verification/metrics` | `test_every_metric_is_fully_described`, `test_differently_defined_metrics_are_not_comparable`, `test_unqualified_f1_is_never_compared`, `test_a_score_that_cannot_be_calculated_is_shown_but_never_a_target` | | VERIFIED COMPLETE |
 | G5.1b | Metrics with a target range | P2 | | | No supported metric needs one | NOT IMPLEMENTED |
 | G5.2 | Effect size, power, independent tests, corrections, non-inferiority | P1 | `verification/stats` | `test_hedges_g_by_hand`, `test_power_matches_statsmodels`, `test_corrections_match_statsmodels`, `test_non_inferiority_follows_the_direction` | | VERIFIED COMPLETE |
 | G5.3 | Failed runs are shown and explained | P0 | `verification/engine` | `test_failed_runs_are_disclosed_even_when_enough_completed` | | VERIFIED COMPLETE |
@@ -98,14 +98,14 @@ Priority: P0 essential, P1 advanced, P2 platform. `journey` and `screens` are th
 | M6.8 | The auditor calculates by itself | P0 | `verification/auditor` | `test_audit_challenges_a_forged_result` | | VERIFIED COMPLETE |
 | M6.R | Contracts, state, retry and time limits, logs, no loops | P0 | `agents/runtime` | `test_agents_log_failures_and_cannot_use_other_tools` | | VERIFIED COMPLETE |
 | M8.L | Language model behind an interface, checked output | P1 | `providers/llm`, `extraction/assisted` | `test_request_and_usage`, `test_unusable_answers`, `test_language_model_problems_never_stop_ingestion` | Tested against a local server with scripted answers, not with a real model | IMPLEMENTED, NOT VERIFIED |
-| G6.1 | Benchmark with papers from several fields, annotated by people | P1 | `evaluation/corpus`, `evaluation/real_papers` | `test_sets_are_separate`, `test_every_paper_has_a_checksum_an_address_and_answers`, `test_the_first_run_is_reported_as_it_was` | 12 synthetic documents and 20 published papers, one annotation, machine learning only | PARTIALLY IMPLEMENTED |
+| G6.1 | Benchmark with papers from several fields, annotated by people | P1 | `evaluation/corpus`, `evaluation/real_papers` | `test_sets_are_separate`, `test_every_paper_has_a_checksum_an_address_and_answers`, `test_the_first_run_is_reported_as_it_was` | 12 synthetic documents and 23 published papers, one annotation, machine learning only | PARTIALLY IMPLEMENTED |
 | G6.2 | Precision, recall, F1, exact, numeric, evidence | P1 | `evaluation/benchmark` | `test_development_set_does_not_regress` | | VERIFIED COMPLETE |
 | G6.3 | Evidence exists, right place, right value, contradictions | P1 | `evaluation/benchmark` | `test_every_extracted_value_quotes_the_document` | | VERIFIED COMPLETE |
 | G6.4 | Contract, failures and reliability for each agent | P1 | `agents/`, web | [AGENT_ARCHITECTURE.md](AGENT_ARCHITECTURE.md), screens | Counted from use. No separate test set for each agent. | PARTIALLY IMPLEMENTED |
 | G6.5 | Missing stays missing | P0 | extraction | `test_missing_values_stay_missing` | | VERIFIED COMPLETE |
 | G6.6 | Versions, held-out set, history | P1 | `evaluation/benchmark` | `test_sets_are_separate`, `test_saved_results_reach_the_interface` | | VERIFIED COMPLETE |
 | G6.7 | Page with measured quality, failures, time, tokens, cost | P1 | web | `test_saved_results_reach_the_interface`, screens | | VERIFIED COMPLETE |
-| R5.1 | Corpus of real papers from six fields | P1 | `evaluation/papers.yaml` | `test_every_paper_has_a_checksum_an_address_and_answers` | 20 papers from machine learning venues, some about health and time series, not six fields | PARTIALLY IMPLEMENTED |
+| R5.1 | Corpus of real papers from six fields | P1 | `evaluation/papers.yaml` | `test_every_paper_has_a_checksum_an_address_and_answers` | 23 machine learning papers, some about health and time series, not six fields | PARTIALLY IMPLEMENTED |
 | R5.2 | Eight controlled situations | P0 | `evaluation/scenarios` | `test_every_controlled_scenario_gets_the_right_decision` | One dataset | VERIFIED COMPLETE |
 | R5.3 | Annotations reviewed by people | P1 | | | Needs people who did not write the rules | BLOCKED |
 
@@ -114,9 +114,9 @@ Priority: P0 essential, P1 advanced, P2 platform. `journey` and `screens` are th
 | ID | Requirement | P | Module, depends on | Test evidence | Limit | Status |
 |---|---|---|---|---|---|---|
 | M7, G2.3 | All listed pages with real function | P0 | web | screens (31 pages), journey | | VERIFIED COMPLETE |
-| U2, U3, U4 | Palette, light effects, typography of Aurora Voltage | P0 | web `globals.css` | screens (contrast), review of screenshots | A matter of taste in part | VERIFIED COMPLETE |
+| U2, U3, U4 | Palette, light effects, typography. The design picture replaces the written palette. | P0 | web `globals.css`, `board` | screens (contrast), journey (overview board), comparison of screenshots with the picture | A matter of taste in part | VERIFIED COMPLETE |
 | G2.2 | Tokens, dark and light theme | P0 | web | screens in both themes | | VERIFIED COMPLETE |
-| U6 | Scientific charts on white, axes, units, legends, table view | P0 | web `charts` | screens, unit tests of ticks and formats | | VERIFIED COMPLETE |
+| U6 | Scientific charts, axes, units, legends, table view | P0 | web `charts` | screens, unit tests of ticks and formats | On the panel color as in the design picture, not on white | VERIFIED COMPLETE |
 | G2.4 | Loading, empty, error, disabled, restricted, partial and retry states | P0 | web `ui` | journey (roles), screens | Not each state of each part has its own test | IMPLEMENTED, NOT VERIFIED |
 | U8 | Motion with a purpose, respects reduced motion | P1 | web | Code review | | IMPLEMENTED, NOT VERIFIED |
 | U9 | Desktop, tablet, phone | P0 | web | screens at 1440, 834, 390 px | Chromium | VERIFIED COMPLETE |

@@ -31,7 +31,7 @@ from replicalab.extraction.catalogue import affects_run, spec_for
 from replicalab.providers import datasets as dataset_providers
 from replicalab.services import access, artifacts, audit, graph, papers, verification
 from replicalab.services.access import Can
-from replicalab.verification.metrics import METRICS
+from replicalab.verification.metrics import METRICS, PUBLISHED_ONLY
 
 router = APIRouter(prefix="/projects/{project_id}")
 library = APIRouter()  # The same material over every project the user can see.
@@ -377,7 +377,7 @@ def read_file(
 @router.get("/metrics", tags=["Metrics"])
 def metric_catalogue(project_id: str, user: CurrentUser, db: Db) -> list[sc.MetricOut]:
     access.require_project(db, user, project_id)
-    return [sc.MetricOut(**m.as_dict()) for m in METRICS.values()]
+    return [sc.MetricOut(**m.as_dict()) for m in (*METRICS.values(), *PUBLISHED_ONLY.values())]
 
 
 @library.get("/datasets", tags=["Datasets"])

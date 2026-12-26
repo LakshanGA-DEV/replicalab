@@ -8,9 +8,15 @@ from typing import Any
 from replicalab.core.config import get_settings
 from replicalab.core.enums import EvidenceState as S
 from replicalab.extraction.catalogue import HYPERPARAMETER_PREFIX
-from replicalab.planning.config import MODEL_PARAMETERS, ExperimentConfig, Limits
+from replicalab.planning.config import (
+    MODEL_PARAMETERS,
+    NETWORKS,
+    TRAINING_NAMES,
+    ExperimentConfig,
+    Limits,
+)
 
-PLANNER = "experiment-planner/1"
+PLANNER = "experiment-planner/2"
 _NAMES = {"hidden_layers": "hidden_layer_sizes"}
 
 
@@ -24,6 +30,7 @@ def draft(
     fields: dict[str, dict[str, Any]], analysis: dict[str, Any], separator: str = ","
 ) -> tuple[ExperimentConfig, dict[str, dict[str, Any]], list[str]]:
     """A configuration, the origin of every value, and what the paper left open."""
+    fields = dict(fields)
     origins: dict[str, dict[str, Any]] = {}
     gaps: list[str] = []
     data: dict[str, Any] = {"split": {}, "preprocessing": {}, "model": {}, "training": {}}
@@ -99,26 +106,53 @@ def draft(
 
     model = (fields.get("model") or {}).get("value")
     framework = str((fields.get("framework") or {}).get("value") or "").lower()
-    network = model == "mlp" and "torch" in framework
+    deep = model in {"resnet", "transformer"}
+    network = deep or (model == "mlp" and "torch" in framework)
     data["framework"] = "pytorch" if network else "sklearn"
     fallback = "random_forest" if task == "classification" else "ridge"
     supported = lambda v: v if v in MODEL_PARAMETERS else None
-    name = take(
-        "model.name", "model", fallback, supported,
-        f"The paper's model ({model}) has no built-in template. Run the authors' code instead."
-        if model and model not in MODEL_PARAMETERS
-        else "The paper does not name its model clearly.",
-    )  # fmt: skip
+    if deep:
+        name = data["model"]["name"] = "mlp"  # Not used. The architecture below decides.
+        take("training.architecture", "model", "mlp")
+        gaps.append(
+            f"The template builds a {NETWORKS[str(model)].lower()} for tables. It follows the idea of the "
+            "paper, not its exact layers. For images or text, run the authors' code instead."
+        )
+    else:
+        name = take(
+            "model.name", "model", fallback, supported,
+            f"The paper's model ({str(model).replace('_', ' ')}) has no built-in template. Run the authors' code instead."
+            if model and model not in MODEL_PARAMETERS
+            else "The paper does not name its model clearly.",
+        )  # fmt: skip
     if network:
         take("training.epochs", "epochs", 20, int)
         take("training.batch_size", "batch_size", 32, int)
         take("training.learning_rate", "learning_rate", 1e-3, float)
         take("training.optimizer", "optimizer", "adam",
              lambda v: v.lower() if v.lower() in {"adam", "adamw", "sgd", "rmsprop"} else None)  # fmt: skip
-        take("training.hidden_layers", "hp.hidden_layers", [64], list)
-        for extra in ("dropout", "weight_decay"):
+        if not deep:
+            take("training.hidden_layers", "hp.hidden_layers", [64], list)
+        for extra in ("dropout", "weight_decay", "momentum", "label_smoothing", "beta1", "beta2"):
             if (fields.get(f"hp.{extra}") or {}).get("value") is not None:
                 take(f"training.{extra}", f"hp.{extra}", 0.0, float)
+        if (fields.get("hp.warmup_steps") or {}).get("value"):
+            take("training.warmup_steps", "hp.warmup_steps", 0, int)
+            data["training"]["schedule"] = "warmup"
+        if deep:
+            sizes = [("n_layers", 3, "number of layers"), ("hidden_size", 64, "width"),
+                     ("feedforward_size", 128, "width inside a block")]  # fmt: skip
+            if model == "transformer":
+                sizes.append(("n_heads", 4, "number of heads"))
+            for stated, usual, words in sizes:
+                fields.setdefault(f"hp.{stated}", {"label": words})
+                take(f"training.{TRAINING_NAMES[stated]}", f"hp.{stated}", usual, int)
+            if (
+                data["training"].get("heads")
+                and data["training"]["width"] % data["training"]["heads"]
+            ):
+                data["training"]["heads"] = 1
+                gaps.append("The width is not a multiple of the heads, so one head is used.")
     else:
         parameters: dict[str, Any] = {}
         accepted = MODEL_PARAMETERS[name]
@@ -234,7 +268,12 @@ def build_plan(
         p = c.preprocessing
         if c.framework == "pytorch":
             t = c.training
-            model = (f"Fully connected network {t.hidden_layers}, {t.optimizer}, learning rate "
+            size = (
+                f"{t.hidden_layers}" if t.architecture == "mlp"
+                else f"with {t.blocks} blocks of width {t.width}"
+                + (f" and {t.heads} heads" if t.architecture == "transformer" else "")
+            )  # fmt: skip
+            model = (f"{NETWORKS[t.architecture]} {size}, {t.optimizer}, learning rate "
                      f"{t.learning_rate:g}, batch size {t.batch_size}, {t.epochs} epochs")  # fmt: skip
         else:
             given = ", ".join(f"{k}={v}" for k, v in c.model.parameters.items())
@@ -277,7 +316,10 @@ def estimate(config: ExperimentConfig, rows: int, columns: int, bytes_: int) -> 
         seconds = None
     elif config.framework == "pytorch":
         t = config.training
-        seconds = 3 + t.epochs * (n / t.batch_size) * 4e-4 * max(1, sum(t.hidden_layers) / 128)
+        size = sum(t.hidden_layers) / 128 if t.architecture == "mlp" else t.blocks * t.width / 48
+        if t.architecture == "transformer":  # Every column is a token, and tokens meet in pairs.
+            size *= 1 + (d + 1) * t.batch_size / 256
+        seconds = 3 + t.epochs * (n / t.batch_size) * 4e-4 * max(1, size)
     elif config.model.name in work:
         trees = params.get("n_estimators", 100)
         seconds = 2 + work[config.model.name] * trees * n * math.log2(n + 2) * math.sqrt(d) * 6e-8

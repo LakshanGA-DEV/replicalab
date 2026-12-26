@@ -5,14 +5,14 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import { compact, difference, metric, percent, ticks } from "@/lib/format";
 import { cx, Table } from "./ui";
 
-/** Series colors for white plot areas. Published and reproduced keep theirs everywhere. */
-export const PUBLISHED = "#c2410c";
-export const REPRODUCED = "#0b69a8";
-export const SERIES = ["#0b69a8", "#c2410c", "#7c3aed", "#b0176b"] as const;
-const INK = "#1c1830";
-const SOFT = "#5b5672";
-const GRID = "#e6e2f0";
-const BAND = "#e9e2f9";
+/** Published is coral and reproduced is turquoise everywhere. The theme sets the exact tone. */
+export const PUBLISHED = "var(--coral)";
+export const REPRODUCED = "var(--teal)";
+export const SERIES = ["var(--teal)", "var(--coral)", "var(--amber)", "var(--sky)"] as const;
+const INK = "var(--ink)";
+const SOFT = "var(--mist)";
+const GRID = "var(--grid)";
+const BAND = "var(--band)";
 
 export type Comparison = {
   metric: string; label: string; is_fraction: boolean; required: boolean; published: number; reproduced?: number; state: string; reason: string;
@@ -50,7 +50,7 @@ export function Figure({ title, note, legend, table, children, className }:
         {table ? <button type="button" className="link text-xs font-medium" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show the chart" : "Show as a table"}</button> : null}
       </figcaption>
       {open && table ? <div className="rounded-md border border-line">{table}</div> : (
-        <div className="plot p-4">
+        <div className="plot tile p-4">
           {legend ? <div className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-xs" style={{ color: SOFT }}>{legend}</div> : null}
           {children}
         </div>
@@ -77,7 +77,7 @@ export function Key({ shape, color, children }: { shape: "bar" | "dot" | "band" 
 export function MetricComparison({ rows, detail }: { rows: Comparison[]; detail?: boolean }) {
   return (
     <Figure title="Published and reproduced results"
-      legend={<><Key shape="bar" color={PUBLISHED}>Published</Key><Key shape="dot" color={REPRODUCED}>Reproduced mean, with confidence interval</Key>{detail ? <Key shape="dot" color="#9cc6e4">Single run</Key> : null}<Key shape="band">Tolerance</Key></>}
+      legend={<><Key shape="bar" color={PUBLISHED}>Published</Key><Key shape="dot" color={REPRODUCED}>Reproduced mean, with confidence interval</Key>{detail ? <Key shape="dot" color="var(--dot)">Single run</Key> : null}<Key shape="band">Tolerance</Key></>}
       table={
         <Table label="Published and reproduced results" head={["Metric", { text: "Published", right: true }, { text: "Reproduced", right: true }, { text: "Difference", right: true }, { text: "Runs", right: true }]}>
           {rows.map((r) => (
@@ -108,7 +108,7 @@ function MetricRow({ r, detail }: { r: Comparison; detail?: boolean }) {
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 text-[0.8125rem]">
         <span className="font-semibold">{r.label}{r.required ? "" : <span className="ml-1.5 font-normal" style={{ color: SOFT }}>optional</span>}</span>
         <span className="tnum" style={{ color: SOFT }}>
-          <span style={{ color: "#a93a0a" }}>{metric(r.published, r.is_fraction)}</span>{" → "}
+          <span style={{ color: "var(--coral)" }}>{metric(r.published, r.is_fraction)}</span>{" → "}
           <span className="font-semibold" style={{ color: REPRODUCED }}>{r.summary ? metric(r.summary.mean, r.is_fraction) : "not measured"}</span>
           {r.difference !== null && r.difference !== undefined ? <span className="ml-2">{difference(r.difference, r.is_fraction)}</span> : null}
         </span>
@@ -116,11 +116,11 @@ function MetricRow({ r, detail }: { r: Comparison; detail?: boolean }) {
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={text} width={W} height={H} className="block max-w-full">
         <title>{text}</title>
         <rect x={x(r.published - margin)} width={Math.max(2, x(Math.min(bandHigh, high)) - x(r.published - margin))} y="2" height={y + 10} rx="3" fill={BAND} />
-        <line x1="8" x2={W - 8} y1={y} y2={y} stroke="#cfc8df" />
-        {detail ? values.map((v, i) => <circle key={i} cx={x(v)} cy={12 + ((i * 7) % 13)} r="4" fill="#9cc6e4" stroke="#fff" strokeWidth="1"><title>{`Seed ${r.runs.filter((q) => q.value !== null)[i]?.seed}: ${metric(v, r.is_fraction)}`}</title></circle>) : null}
+        <line x1="8" x2={W - 8} y1={y} y2={y} stroke="var(--axis)" />
+        {detail ? values.map((v, i) => <circle key={i} cx={x(v)} cy={12 + ((i * 7) % 13)} r="4" fill="var(--dot)" stroke="var(--surface)" strokeWidth="1"><title>{`Seed ${r.runs.filter((q) => q.value !== null)[i]?.seed}: ${metric(v, r.is_fraction)}`}</title></circle>) : null}
         <rect x={x(r.published) - 1.5} y="0" width="3" height={y + 14} fill={PUBLISHED}><title>{`Published ${metric(r.published, r.is_fraction)}`}</title></rect>
         {r.summary?.ci ? <g stroke={REPRODUCED} strokeWidth="2"><line x1={x(r.summary.ci[0])} x2={x(r.summary.ci[1])} y1={y} y2={y} /><line x1={x(r.summary.ci[0])} x2={x(r.summary.ci[0])} y1={y - 5} y2={y + 5} /><line x1={x(r.summary.ci[1])} x2={x(r.summary.ci[1])} y1={y - 5} y2={y + 5} /></g> : null}
-        {r.summary ? <circle cx={x(r.summary.mean)} cy={y} r="6.5" fill={REPRODUCED} stroke="#fff" strokeWidth="2"><title>{`Mean of ${r.summary.n} runs: ${metric(r.summary.mean, r.is_fraction)}`}</title></circle> : null}
+        {r.summary ? <circle cx={x(r.summary.mean)} cy={y} r="6.5" fill={REPRODUCED} stroke="var(--surface)" strokeWidth="2"><title>{`Mean of ${r.summary.n} runs: ${metric(r.summary.mean, r.is_fraction)}`}</title></circle> : null}
         {ticks(low, high, W < 420 ? 3 : 5).filter((t) => x(t) > 20 && x(t) < W - 20).map((t) => <text key={t} x={x(t)} y={H - 1} textAnchor="middle" fontSize="12" fill={SOFT}>{r.is_fraction ? percent(t, tickDigits(high - low)) : compact(t)}</text>)}
       </svg>
     </div>
@@ -139,7 +139,7 @@ export function RunSpread({ title, groups, isFraction }: { title: string; groups
   const x = (v: number) => left + ((v - low) / (high - low)) * (W - left - 12);
   const H = groups.length * row + 24;
   return (
-    <Figure title={title} legend={<><Key shape="dot" color="#9cc6e4">Single run</Key><Key shape="bar" color={REPRODUCED}>Mean</Key></>}
+    <Figure title={title} legend={<><Key shape="dot" color="var(--dot)">Single run</Key><Key shape="bar" color={REPRODUCED}>Mean</Key></>}
       table={<Table label={title} head={["Experiment", { text: "Mean", right: true }, "Runs (seed: value)"]}>{groups.map((g) => <tr key={g.name}><td>{g.name}</td><td className="tnum text-right font-mono">{metric(g.mean, isFraction)}</td><td className="tnum font-mono text-xs">{g.values.map((v) => `${v.seed}: ${metric(v.value, isFraction)}`).join(", ")}</td></tr>)}</Table>}>
       <div ref={box}><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title} width={W} height={H} className="mx-auto block max-w-full">
         {ticks(low, high, W < 420 ? 3 : 5).map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1="0" y2={H - 20} stroke={GRID} /><text x={x(t)} y={H - 4} fontSize="12" textAnchor="middle" fill={SOFT}>{isFraction ? percent(t, tickDigits(high - low)) : compact(t)}</text></g>)}
@@ -148,7 +148,7 @@ export function RunSpread({ title, groups, isFraction }: { title: string; groups
           return (
             <g key={g.name}>
               <text x="2" y={y + 4} fontSize="13" fontWeight="600" fill={INK}>{g.name}</text>
-              {g.values.map((v, k) => <circle key={v.seed} cx={x(v.value)} cy={y - 8 + ((k * 7) % 17)} r="4.5" fill="#9cc6e4" stroke="#fff"><title>{`Seed ${v.seed}: ${metric(v.value, isFraction)}`}</title></circle>)}
+              {g.values.map((v, k) => <circle key={v.seed} cx={x(v.value)} cy={y - 8 + ((k * 7) % 17)} r="4.5" fill="var(--dot)" stroke="var(--surface)"><title>{`Seed ${v.seed}: ${metric(v.value, isFraction)}`}</title></circle>)}
               <rect x={x(g.mean) - 1.5} y={y - 15} width="3" height="30" fill={REPRODUCED}><title>{`Mean ${metric(g.mean, isFraction)}`}</title></rect>
             </g>
           );
@@ -167,17 +167,17 @@ export function Lines({ title, note, data, series, x, xLabel, yLabel, diagonal, 
   const sample = data.length > 40 ? data.filter((_, i) => i % Math.ceil(data.length / 40) === 0) : data;
   return (
     <Figure title={title} note={note}
-      legend={series.length > 1 || diagonal || base !== undefined ? <>{series.map((s, i) => <Key key={s.key} shape={s.dashed ? "dash" : "line"} color={s.color ?? SERIES[i % SERIES.length]}>{s.name}</Key>)}{diagonal ? <Key shape="dash" color="#9a94ad">Chance</Key> : null}{base !== undefined ? <Key shape="dash" color="#9a94ad">Share of positives</Key> : null}</> : undefined}
+      legend={series.length > 1 || diagonal || base !== undefined ? <>{series.map((s, i) => <Key key={s.key} shape={s.dashed ? "dash" : "line"} color={s.color ?? SERIES[i % SERIES.length]}>{s.name}</Key>)}{diagonal ? <Key shape="dash" color="var(--slate)">Chance</Key> : null}{base !== undefined ? <Key shape="dash" color="var(--slate)">Share of positives</Key> : null}</> : undefined}
       table={<Table dense label={title} head={[xLabel, ...series.map((s) => ({ text: s.name, right: true }))]}>{sample.map((d, i) => <tr key={`${id}${i}`}><td className="tnum font-mono">{format(d[x] ?? 0)}</td>{series.map((s) => <td key={s.key} className="tnum text-right font-mono">{d[s.key] === null || d[s.key] === undefined ? "—" : format(d[s.key]!)}</td>)}</tr>)}</Table>}>
       <div role="img" aria-label={`${title}. ${yLabel} against ${xLabel}.`} style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 6, right: 14, bottom: 20, left: 4 }}>
             <CartesianGrid stroke={GRID} vertical={false} />
-            <XAxis dataKey={x} type="number" domain={domain ?? ["dataMin", "dataMax"]} tick={{ fontSize: 11, fill: SOFT }} stroke="#cfc8df" tickFormatter={compact} label={{ value: xLabel, position: "insideBottom", offset: -12, fontSize: 11.5, fill: SOFT }} />
-            <YAxis domain={domain ?? ["auto", "auto"]} tick={{ fontSize: 11, fill: SOFT }} stroke="#cfc8df" width={52} tickFormatter={compact} label={{ value: yLabel, angle: -90, position: "insideLeft", offset: 6, fontSize: 11.5, fill: SOFT, style: { textAnchor: "middle" } }} />
-            <Tooltip isAnimationActive={false} cursor={{ stroke: "#9a94ad" }} labelFormatter={(v) => `${xLabel} ${format(Number(v))}`} formatter={(v, name) => [format(Number(v)), name]} contentStyle={{ borderRadius: 8, border: "1px solid #d9d4e6", fontSize: 12, color: INK, background: "#fff" }} />
-            {diagonal ? <ReferenceLine segment={[{ x: 0, y: 0 }, { x: 1, y: 1 }]} stroke="#9a94ad" strokeDasharray="5 4" /> : null}
-            {base !== undefined ? <ReferenceLine y={base} stroke="#9a94ad" strokeDasharray="5 4" /> : null}
+            <XAxis dataKey={x} type="number" domain={domain ?? ["dataMin", "dataMax"]} tick={{ fontSize: 11, fill: SOFT }} stroke="var(--axis)" tickFormatter={compact} label={{ value: xLabel, position: "insideBottom", offset: -12, fontSize: 11.5, fill: SOFT }} />
+            <YAxis domain={domain ?? ["auto", "auto"]} tick={{ fontSize: 11, fill: SOFT }} stroke="var(--axis)" width={52} tickFormatter={compact} label={{ value: yLabel, angle: -90, position: "insideLeft", offset: 6, fontSize: 11.5, fill: SOFT, style: { textAnchor: "middle" } }} />
+            <Tooltip isAnimationActive={false} cursor={{ stroke: "var(--slate)" }} labelFormatter={(v) => `${xLabel} ${format(Number(v))}`} formatter={(v, name) => [format(Number(v)), name]} contentStyle={{ borderRadius: 8, border: "1px solid var(--line-strong)", fontSize: 12, color: INK, background: "var(--raised)" }} />
+            {diagonal ? <ReferenceLine segment={[{ x: 0, y: 0 }, { x: 1, y: 1 }]} stroke="var(--slate)" strokeDasharray="5 4" /> : null}
+            {base !== undefined ? <ReferenceLine y={base} stroke="var(--slate)" strokeDasharray="5 4" /> : null}
             {series.map((s, i) => <Line key={s.key} dataKey={s.key} name={s.name} stroke={s.color ?? SERIES[i % SERIES.length]} strokeWidth={2} strokeDasharray={s.dashed ? "6 4" : undefined} dot={data.length === 1} activeDot={{ r: 4 }} isAnimationActive={false} connectNulls />)}
           </LineChart>
         </ResponsiveContainer>
@@ -199,7 +199,7 @@ export function ConfusionMatrix({ labels, counts }: { labels: string[]; counts: 
               <th scope="row" className="pr-2 text-right text-xs font-medium" style={{ color: SOFT }}>{labels[i]}</th>
               {row.map((n, j) => {
                 const share = n / max;
-                return <td key={j} className={cx("rounded text-center font-semibold", labels.length > 6 ? "h-9 min-w-10 px-1" : "h-16 min-w-20")} style={{ background: `color-mix(in oklab, #0b69a8 ${Math.round(share * 56) + (n ? 5 : 0)}%, #f3f7fb)`, color: INK }}>{n}</td>;
+                return <td key={j} className={cx("rounded text-center font-semibold", labels.length > 6 ? "h-9 min-w-10 px-1" : "h-16 min-w-20")} style={{ background: `color-mix(in oklab, var(--teal) ${Math.round(share * 34) + (n ? 6 : 0)}%, var(--surface))`, color: INK }}>{n}</td>;
               })}
             </tr>))}</tbody>
         </table>
@@ -214,10 +214,10 @@ export function Scatter({ points }: { points: [number, number][] }) {
   const [low, high] = [Math.min(...all), Math.max(...all)];
   const s = (v: number) => 40 + ((v - low) / (high - low || 1)) * 290;
   return (
-    <Figure title="Predicted and true values" note={`${points.length} test rows`} legend={<><Key shape="dot" color={REPRODUCED}>Test row</Key><Key shape="dash" color="#9a94ad">Perfect prediction</Key></>}>
+    <Figure title="Predicted and true values" note={`${points.length} test rows`} legend={<><Key shape="dot" color={REPRODUCED}>Test row</Key><Key shape="dash" color="var(--slate)">Perfect prediction</Key></>}>
       <svg viewBox="0 0 350 350" role="img" aria-label="Predicted against true values" className="mx-auto block h-auto w-full max-w-md">
         {ticks(low, high, 4).map((t) => <g key={t} fontSize="11" fill={SOFT}><line x1={s(t)} x2={s(t)} y1="10" y2="310" stroke={GRID} /><line x1="40" x2="340" y1={350 - s(t)} y2={350 - s(t)} stroke={GRID} /><text x={s(t)} y="324" textAnchor="middle">{compact(t)}</text><text x="35" y={354 - s(t)} textAnchor="end">{compact(t)}</text></g>)}
-        <line x1={s(low)} y1={350 - s(low)} x2={s(high)} y2={350 - s(high)} stroke="#9a94ad" strokeDasharray="5 4" />
+        <line x1={s(low)} y1={350 - s(low)} x2={s(high)} y2={350 - s(high)} stroke="var(--slate)" strokeDasharray="5 4" />
         {points.map(([a, b], i) => <circle key={i} cx={s(a)} cy={350 - s(b)} r="3.5" fill={REPRODUCED} fillOpacity="0.55" />)}
         <text x="190" y="343" textAnchor="middle" fontSize="12" fill={SOFT}>True value</text>
         <text transform="translate(9 170) rotate(-90)" textAnchor="middle" fontSize="12" fill={SOFT}>Predicted value</text>
@@ -230,7 +230,7 @@ export function Histogram({ counts, edges, name }: { counts: number[]; edges: nu
   const max = Math.max(1, ...counts);
   return (
     <svg viewBox={`0 0 ${counts.length * 6} 28`} preserveAspectRatio="none" role="img" aria-label={`Distribution of ${name} from ${compact(edges[0] ?? 0)} to ${compact(edges.at(-1) ?? 0)}`} className="h-7 w-28">
-      {counts.map((n, i) => <rect key={i} x={i * 6} width="5" y={28 - (n / max) * 28} height={(n / max) * 28} fill="var(--blue)"><title>{`${compact(edges[i] ?? 0)} to ${compact(edges[i + 1] ?? 0)}: ${n}`}</title></rect>)}
+      {counts.map((n, i) => <rect key={i} x={i * 6} width="5" y={28 - (n / max) * 28} height={(n / max) * 28} fill="var(--teal)"><title>{`${compact(edges[i] ?? 0)} to ${compact(edges[i + 1] ?? 0)}: ${n}`}</title></rect>)}
     </svg>
   );
 }
@@ -243,7 +243,7 @@ export function Bars({ title, note, rows, format = percent }: { title: string; n
         {rows.map((r) => (
           <div key={r.label} className="grid grid-cols-[minmax(3rem,32%)_1fr_4rem] sm:grid-cols-[11rem_1fr_4.5rem] items-center gap-3">
             <dt className="truncate" title={r.label}>{r.label}</dt>
-            <dd className="h-3 rounded-r" style={{ background: "#eef0f6" }}><div className="h-full rounded-r" style={{ width: `${Math.max(0, Math.min(1, r.value)) * 100}%`, background: REPRODUCED }} title={r.hint} /></dd>
+            <dd className="h-3 rounded-r" style={{ background: "var(--raised)" }}><div className="h-full rounded-r" style={{ width: `${Math.max(0, Math.min(1, r.value)) * 100}%`, background: REPRODUCED }} title={r.hint} /></dd>
             <dd className="tnum text-right font-medium">{format(r.value)}</dd>
           </div>
         ))}

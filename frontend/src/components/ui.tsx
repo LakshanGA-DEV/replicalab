@@ -1,7 +1,8 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, Ban, Check, CircleDashed, CircleSlash, Clock, HelpCircle, Inbox, Loader2, Lock, RotateCw, X, type LucideIcon } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, Ban, BarChart3, BookOpen, Boxes, Check, CircleDashed, CircleSlash, ClipboardCheck, Clock, Cpu, Database, FileText, FlaskConical, FolderKanban, GitBranch, HelpCircle, History, Inbox, Layers, ListChecks, Loader2, Lock, MessageSquare, Play, RotateCw, Ruler, Settings2, ShieldCheck, Sigma, Target, Upload, Users, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { ApiError, message } from "@/lib/api";
 import { words } from "@/lib/format";
@@ -10,10 +11,11 @@ export const cx = (...parts: (string | false | null | undefined)[]) => parts.fil
 
 /* --- Buttons --- */
 
-type Tone = "primary" | "secondary" | "ghost" | "danger";
+type Tone = "primary" | "secondary" | "success" | "ghost" | "danger";
 const tones: Record<Tone, string> = {
   primary: "primary",
-  secondary: "border border-line-strong bg-raised text-ink hover:border-violet",
+  secondary: "border border-line-strong bg-raised/60 text-ink hover:border-coral",
+  success: "border border-good/60 bg-good/5 text-good hover:bg-good/12",
   ghost: "text-mist hover:bg-raised hover:text-ink",
   danger: "border border-bad/50 text-bad hover:bg-bad/10",
 };
@@ -52,17 +54,31 @@ export function IconButton({ label, icon: Icon, className, ...rest }: ComponentP
 
 /* --- Surfaces --- */
 
-export function Panel({ title, note, action, children, className, flush, id }:
-  { title?: ReactNode; note?: ReactNode; action?: ReactNode; children?: ReactNode; className?: string; flush?: boolean; id?: string }) {
+/** The sign in front of a panel title, chosen by what the title talks about. */
+const signs: [RegExp, LucideIcon][] = [
+  [/^status|progress$/i, Activity], [/^source|installation/i, Database], [/^version/i, History], [/question/i, HelpCircle], [/lab$/i, FlaskConical], [/preprocess|network/i, Layers], [/where it all/i, GitBranch],
+  [/graph|connect/i, Boxes], [/workflow|progress|training|curve/i, Activity], [/compar|spread|distribut|statistic of|measured|results/i, BarChart3], [/statistic|confidence|uncertain/i, Sigma],
+  [/decision|verification|check|criteria|review|attention/i, ClipboardCheck], [/audit|activity|history|timeline|record/i, History], [/dataset|data\b|column|rows|leak|preview|provenance/i, Database],
+  [/repository|code|snapshot|commit|file/i, GitBranch], [/upload|add a|import/i, Upload], [/paper|abstract|claim|evidence|quote|text as/i, BookOpen], [/methodolog|specification|settings the/i, Layers],
+  [/experiment|runs?\b|sandbox/i, FlaskConical], [/report|summary|objective|material|limitation/i, FileText], [/project/i, FolderKanban], [/member|people|invit|collaborat|team/i, Users], [/discussion|comment/i, MessageSquare],
+  [/usage|worker|cpu|resource|system/i, Cpu], [/model|agent/i, Layers], [/metric|tolerance/i, Ruler], [/target|outcome/i, Target], [/safety|security|password|session/i, ShieldCheck], [/approve|start/i, Play], [/list|steps|plan/i, ListChecks],
+];
+export function Sign({ of, icon }: { of?: ReactNode; icon?: LucideIcon }) {
+  const Icon = icon ?? (typeof of === "string" ? signs.find(([rx]) => rx.test(of))?.[1] : undefined) ?? Settings2;
+  return <Icon size={18} aria-hidden className="mt-[3px] shrink-0 text-coral" strokeWidth={1.9} />;
+}
+
+export function Panel({ title, note, action, children, className, flush, id, icon, warm }:
+  { title?: ReactNode; note?: ReactNode; action?: ReactNode; children?: ReactNode; className?: string; flush?: boolean; id?: string; icon?: LucideIcon; warm?: boolean }) {
   return (
-    <section id={id} className={cx("panel min-w-0", className)}>
+    <section id={id} className={cx("panel min-w-0", warm && "warm", className)}>
       {title ? (
-        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-4 pb-3">
-          <div className="min-w-0 flex-1 basis-40">
-            <h2 className="text-base font-semibold">{title}</h2>
-            {note ? <p className="mt-0.5 max-w-[68ch] text-[0.8125rem] text-mist">{note}</p> : null}
+        <header className="px-5 pt-4 pb-3">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 flex-1 basis-36 gap-2.5"><Sign of={title} icon={icon} /><h2 className="min-w-0 text-base font-semibold">{title}</h2></div>
+            {action}
           </div>
-          {action}
+          {note ? <p className="mt-0.5 max-w-[72ch] pl-7 text-[0.8125rem] text-mist">{note}</p> : null}
         </header>
       ) : null}
       <div className={flush ? "" : cx("px-5 pb-5", !title && "pt-5")}>{children}</div>
@@ -71,10 +87,13 @@ export function Panel({ title, note, action, children, className, flush, id }:
 }
 
 export function PageHeader({ title, note, actions }: { title: ReactNode; note?: ReactNode; actions?: ReactNode }) {
+  // Inside a project the name of the project is the title of the page.
+  const inside = /^\/app\/projects\/(?!new)[^/]+/.test(usePathname());
+  const Title = inside ? "h2" : "h1";
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 flex-1 basis-80">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-[1.75rem]">{title}</h1>
+        <Title className={cx("font-semibold tracking-tight", inside ? "text-xl" : "text-2xl sm:text-[1.625rem]")}>{title}</Title>
         {note ? <p className="mt-1 max-w-[70ch] text-mist">{note}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
@@ -84,17 +103,18 @@ export function PageHeader({ title, note, actions }: { title: ReactNode; note?: 
 
 /* --- Status --- */
 
-type Mood = "good" | "warn" | "bad" | "idle" | "live" | "ask";
+type Mood = "good" | "warn" | "bad" | "idle" | "hold" | "live" | "ask";
 const moods: Record<Mood, string> = {
   good: "text-good border-good/35 bg-good/10",
   warn: "text-warn border-warn/35 bg-warn/10",
   bad: "text-bad border-bad/35 bg-bad/10",
   idle: "text-idle border-idle/35 bg-idle/10",
-  live: "text-blue border-blue/35 bg-blue/10",
-  ask: "text-[var(--magenta-text)] border-magenta/40 bg-magenta/10",
+  hold: "text-sky border-sky/35 bg-sky/10",
+  live: "text-teal border-teal/35 bg-teal/10",
+  ask: "text-amber border-amber/40 bg-amber/10",
 };
 const states: Record<string, [Mood, LucideIcon, string?]> = {
-  REPRODUCED: ["good", Check], PARTIALLY_REPRODUCED: ["warn", CircleDashed], NOT_REPRODUCED: ["bad", X], BLOCKED: ["idle", Ban], INCONCLUSIVE: ["idle", HelpCircle],
+  REPRODUCED: ["good", Check], PARTIALLY_REPRODUCED: ["warn", CircleDashed], NOT_REPRODUCED: ["bad", X], BLOCKED: ["hold", Ban], INCONCLUSIVE: ["idle", HelpCircle],
   PASSED: ["good", Check], NOT_EVALUABLE: ["idle", HelpCircle], CONFIRMED: ["good", Check, "Audit confirmed"], CHALLENGED: ["bad", AlertTriangle, "Audit challenged"],
   COMPLETED: ["good", Check], SUCCEEDED: ["good", Check], FAILED: ["bad", X], CANCELLED: ["idle", CircleSlash], TIMED_OUT: ["bad", Clock],
   APPROVAL_REQUIRED: ["ask", Clock, "Needs approval"], REVIEW_REQUIRED: ["ask", Clock, "Needs review"], CHANGES_REQUESTED: ["warn", AlertTriangle], APPROVED: ["good", Check],
@@ -118,8 +138,8 @@ export function Status({ state, label, plain }: { state: string; label?: string;
   );
 }
 
-export function Tag({ children, tone }: { children: ReactNode; tone?: "orange" | "blue" | "magenta" }) {
-  const color = tone === "orange" ? "text-orange border-orange/35" : tone === "blue" ? "text-blue border-blue/35" : tone === "magenta" ? "text-[var(--magenta-text)] border-magenta/40" : "text-mist border-line-strong";
+export function Tag({ children, tone }: { children: ReactNode; tone?: "coral" | "teal" | "amber" }) {
+  const color = tone === "coral" ? "text-coral border-coral/35" : tone === "teal" ? "text-teal border-teal/35" : tone === "amber" ? "text-amber border-amber/40" : "text-mist border-line-strong";
   return <span className={cx("inline-flex items-center rounded border px-1.5 py-px text-2xs font-medium whitespace-nowrap", color)}>{children}</span>;
 }
 
@@ -183,7 +203,7 @@ export function Load<T>({ query, children, rows }: { query: QueryLike<T>; childr
 
 /* --- Forms --- */
 
-const control = "w-full rounded-md border border-line-strong bg-nebula px-3 text-sm text-ink placeholder:text-slate transition-colors hover:border-violet/60 focus:border-violet focus:outline-none focus:ring-2 focus:ring-violet/40 disabled:opacity-50 aria-[invalid=true]:border-bad";
+const control = "w-full rounded-md border border-line-strong bg-nebula px-3 text-sm text-ink placeholder:text-slate transition-colors hover:border-coral/60 focus:border-coral focus:outline-none focus:ring-2 focus:ring-coral/40 disabled:opacity-50 aria-[invalid=true]:border-bad";
 
 export function Field({ label, hint, error, children, className }:
   { label: ReactNode; hint?: ReactNode; error?: string; className?: string; children: (props: { id: string; "aria-describedby"?: string; "aria-invalid"?: true }) => ReactNode }) {
@@ -205,7 +225,7 @@ export const Select = (p: ComponentProps<"select">) => <select {...p} className=
 export function Checkbox({ label, hint, ...rest }: Omit<ComponentProps<"input">, "type"> & { label: ReactNode; hint?: ReactNode }) {
   return (
     <label className="flex items-start gap-2.5 text-[0.8125rem]">
-      <input type="checkbox" {...rest} className="mt-0.5 size-4 shrink-0 accent-[var(--violet-fill)]" />
+      <input type="checkbox" {...rest} className="mt-0.5 size-4 shrink-0 accent-[var(--coral-fill)]" />
       <span><span className="font-medium">{label}</span>{hint ? <span className="block text-slate">{hint}</span> : null}</span>
     </label>
   );
@@ -214,7 +234,7 @@ export function Checkbox({ label, hint, ...rest }: Omit<ComponentProps<"input">,
 /* --- Dialog, built on the native element for focus handling and Escape --- */
 
 export function Dialog({ open, onClose, title, children, footer, wide, side }:
-  { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; side?: boolean }) {
+  { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; side?: boolean | "left" }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -229,7 +249,7 @@ export function Dialog({ open, onClose, title, children, footer, wide, side }:
   }, [open]);
   return (
     <dialog ref={ref} aria-labelledby={id} onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}
-      className={cx("panel w-[calc(100vw-2rem)] bg-surface p-0 shadow-2xl", side ? "mr-0 h-dvh max-h-dvh max-w-xl rounded-r-none" : wide ? "max-w-3xl" : "max-w-lg")}>
+      className={cx("panel w-[calc(100vw-2rem)] bg-surface p-0 shadow-2xl", side === "left" ? "ml-0 h-dvh max-h-dvh max-w-xs rounded-l-none" : side ? "mr-0 h-dvh max-h-dvh max-w-xl rounded-r-none" : wide ? "max-w-3xl" : "max-w-lg")}>
       {open ? (
         <div className={cx("flex flex-col", side ? "h-full" : "max-h-[86dvh]")}>
           <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
@@ -303,7 +323,7 @@ export function Meter({ used, limit, label, format }: { used: number; limit: num
         <span className="tnum text-mist">{format(used)} of {format(limit)}</span>
       </div>
       <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used} className="h-2 overflow-hidden rounded-full bg-void">
-        <div className={cx("h-full rounded-full", share >= 0.95 ? "bg-bad" : share >= 0.8 ? "bg-warn" : "bg-blue")} style={{ width: `${share * 100}%` }} />
+        <div className={cx("h-full rounded-full", share >= 0.95 ? "bg-bad" : share >= 0.8 ? "bg-warn" : "bg-teal")} style={{ width: `${share * 100}%` }} />
       </div>
     </div>
   );
@@ -322,7 +342,7 @@ export function Tabs<T extends string>({ value, onChange, items, label }: { valu
       onKeyDown={(e) => { if (e.key === "ArrowRight") move(1); if (e.key === "ArrowLeft") move(-1); }}>
       {items.map((i) => (
         <button key={i.value} id={`tab-${label}-${i.value}`} type="button" role="tab" aria-selected={value === i.value} tabIndex={value === i.value ? 0 : -1} onClick={() => onChange(i.value)}
-          className={cx("-mb-px border-b-2 px-3 py-2.5 text-[0.8125rem] font-medium whitespace-nowrap transition-colors", value === i.value ? "border-violet text-ink" : "border-transparent text-mist hover:text-ink")}>
+          className={cx("-mb-px border-b-2 px-3 py-2.5 text-[0.8125rem] font-medium whitespace-nowrap transition-colors", value === i.value ? "border-coral text-coral" : "border-transparent text-mist hover:text-ink")}>
           {i.label}
         </button>
       ))}

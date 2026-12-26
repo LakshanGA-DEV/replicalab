@@ -47,8 +47,9 @@ are in [VERIFICATION_PROTOCOL.md](VERIFICATION_PROTOCOL.md).
 
 - scikit-learn templates: logistic regression, linear regression, ridge, random forest, extra trees,
   gradient boosting, SVM, k nearest neighbours, decision tree, naive Bayes, multilayer perceptron.
-- A PyTorch template: fully connected networks with a choice of optimizer, dropout, weight decay and
-  early stopping.
+- PyTorch templates for tables: fully connected, residual and attention networks, and deep networks without
+  shortcuts, with a choice of optimizer, schedule, momentum, warm-up, label smoothing, dropout, weight decay
+  and early stopping.
 - The authors' own Python script, unchanged, if it writes `predictions.csv` and needs only packages
   that the sandbox image contains.
 

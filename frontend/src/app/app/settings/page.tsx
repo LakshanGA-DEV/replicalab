@@ -1,6 +1,7 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Bot, Gauge, Trash2, Users } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { setTheme } from "@/components/providers";
 import { Button, Dialog, Field, Input, Load, Notice, PageHeader, Panel, Select } from "@/components/ui";
@@ -17,7 +18,7 @@ function Profile({ user }: { user: S<"UserOut"> }) {
         <Field label="Email">{(p) => <Input {...p} disabled value={user.email} />}</Field>
         <Button type="submit" busy={save.isPending}>Save</Button>
       </form>
-      <Field className="mt-5 max-w-60" label="Theme" hint="Charts are always drawn on white.">{(p) => <Select {...p} value={user.theme} onChange={(e) => { const theme = e.target.value as "dark" | "light"; setTheme(theme); save.mutate({ theme }); }}><option value="dark">Dark</option><option value="light">Light</option></Select>}</Field>
+      <Field className="mt-5 max-w-60" label="Theme">{(p) => <Select {...p} value={user.theme} onChange={(e) => { const theme = e.target.value as "dark" | "light"; setTheme(theme); save.mutate({ theme }); }}><option value="dark">Dark</option><option value="light">Light</option></Select>}</Field>
     </Panel>
   );
 }
@@ -33,6 +34,8 @@ export default function Account() {
     <div className="max-w-3xl space-y-5">
       <PageHeader title="Settings" />
       <Load query={me}>{(m) => <Profile user={m.user} />}</Load>
+      <nav aria-label="More about your lab" className="grid gap-4 sm:grid-cols-3">{([["/app/usage", "Usage", "CPU time, storage and workers", Gauge], ["/app/agents", "Agents", "What each step does and what it did", Bot], ["/app/collaborators", "Collaborators", "People and their roles", Users]] as const).map(([href, title, text, Icon]) => (
+        <Link key={href} href={href} className="panel lift flex items-start gap-3 p-4"><Icon size={18} aria-hidden className="mt-0.5 shrink-0 text-coral" /><span><span className="block font-semibold">{title}</span><span className="block text-xs text-mist">{text}</span></span></Link>))}</nav>
       <Panel title="Password">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); change.mutate(); }}>
           <div className="grid gap-4 sm:grid-cols-2">

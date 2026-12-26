@@ -41,3 +41,25 @@ test("ticks are round and stay inside the range", () => {
   assert.ok(t.length >= 3 && t[0]! >= 0.8712 && t.at(-1)! <= 0.9311);
   assert.deepEqual(ticks(2, 2), [2]);
 });
+
+test("the end of an axis leaves room above the highest bar and never leaves the scale", async () => {
+  const { axisEnd } = await import("../src/lib/format.ts");
+  assert.deepEqual([0.02, 0.064, 0.095, 0.3, 0.79, 0.95, 1].map(axisEnd), [0.1, 0.1, 0.2, 0.4, 1, 1, 1]);
+});
+
+test("models are written the way people write them", async () => {
+  const { modelName, networkName, settingName } = await import("../src/lib/format.ts");
+  assert.equal(networkName("plain"), "Deep, without shortcuts");
+  assert.equal(settingName("training.learning_rate"), "Learning rate");
+  assert.equal(modelName("mlp"), "MLP");
+  assert.equal(modelName("resnet"), "Residual network");
+  assert.equal(modelName("random_forest"), "Random forest");
+});
+
+test("a place in the paper is short", async () => {
+  const { place } = await import("../src/lib/board.ts");
+  assert.equal(place(5, "3.2 Attention heads"), "p. 5, Sec. 3.2");
+  assert.equal(place(8, "Table 2: The Transformer achieves"), "p. 8, Table 2");
+  assert.equal(place(1, "Abstract"), "p. 1");
+  assert.equal(place(null, ""), "By hand");
+});

@@ -11,10 +11,10 @@ from xml.sax.saxutils import escape
 from jinja2 import Environment, FileSystemLoader
 
 HERE = Path(__file__).parent
-COLORS = {"REPRODUCED": "#047857", "PARTIALLY_REPRODUCED": "#a14d06", "NOT_REPRODUCED": "#b91c1c",
-          "BLOCKED": "#57536a", "INCONCLUSIVE": "#57536a"}  # fmt: skip
+COLORS = {"REPRODUCED": "#047857", "PARTIALLY_REPRODUCED": "#885200", "NOT_REPRODUCED": "#b91c1c",
+          "BLOCKED": "#5c616c", "INCONCLUSIVE": "#5c616c"}  # fmt: skip
 STATES = {"PASSED": ("Passed", "#047857"), "FAILED": ("Failed", "#b91c1c"),
-          "NOT_EVALUABLE": ("Not evaluable", "#57536a")}  # fmt: skip
+          "NOT_EVALUABLE": ("Not evaluable", "#5c616c")}  # fmt: skip
 
 
 def _panels(r: dict[str, Any]) -> list[dict[str, Any]]:
@@ -54,25 +54,25 @@ def chart_svg(r: dict[str, Any]) -> str:
 
         a, b = x(p["published"] - p["margin"]), x(p["published"] + p["margin"])
         parts.append(
-            f'<text x="0" y="{y + 4}" fill="#1c1830" font-weight="600">{escape(p["label"])}</text>'
+            f'<text x="0" y="{y + 4}" fill="#16181d" font-weight="600">{escape(p["label"])}</text>'
         )
-        parts.append(f'<rect x="{a}" y="{y - 13}" width="{b - a:.1f}" height="26" fill="#ece7f8"/>')
+        parts.append(f'<rect x="{a}" y="{y - 13}" width="{b - a:.1f}" height="26" fill="#f8ecd2"/>')
         parts.append(
-            f'<line x1="{left}" x2="{left + width}" y1="{y + 16}" y2="{y + 16}" stroke="#b9b3cc"/>'
+            f'<line x1="{left}" x2="{left + width}" y1="{y + 16}" y2="{y + 16}" stroke="#b9b2ac"/>'
         )
         for v, anchor in ((p["low"], "start"), (p["high"], "end")):
-            parts.append(f'<text x="{x(v)}" y="{y + 30}" fill="#5b5672" font-size="11" '
+            parts.append(f'<text x="{x(v)}" y="{y + 30}" fill="#5f6470" font-size="11" '
                          f'text-anchor="{anchor}">{_tick(v, p["is_fraction"])}</text>')  # fmt: skip
         for v in p["values"]:
             parts.append(
-                f'<circle cx="{x(v)}" cy="{y}" r="3" fill="none" stroke="#0b69a8" opacity="0.6"/>'
+                f'<circle cx="{x(v)}" cy="{y}" r="3" fill="none" stroke="#00705f" opacity="0.6"/>'
             )
         if p["ci"]:
             parts.append(f'<line x1="{x(p["ci"][0])}" x2="{x(p["ci"][1])}" y1="{y}" y2="{y}" '
-                         'stroke="#0b69a8" stroke-width="2"/>')  # fmt: skip
-        parts.append(f'<circle cx="{x(p["reproduced"])}" cy="{y}" r="5" fill="#0b69a8"/>')
+                         'stroke="#00705f" stroke-width="2"/>')  # fmt: skip
+        parts.append(f'<circle cx="{x(p["reproduced"])}" cy="{y}" r="5" fill="#00705f"/>')
         parts.append(f'<line x1="{x(p["published"])}" x2="{x(p["published"])}" y1="{y - 13}" y2="{y + 13}" '
-                     'stroke="#c2410c" stroke-width="2.5"/>')  # fmt: skip
+                     'stroke="#c23329" stroke-width="2.5"/>')  # fmt: skip
     parts.append(
         "</svg><figcaption>Orange line: published value. Filled dot and bar: mean of the runs with "
         "its confidence interval. Open dots: single runs. Shaded: tolerance. Each metric has its "
@@ -120,7 +120,7 @@ def pdf(r: dict[str, Any]) -> bytes:
     )
 
     _fonts()
-    ink, soft, line = "#1c1830", "#5b5672", colors.HexColor("#dcd8e8")
+    ink, soft, line = "#16181d", "#5f6470", colors.HexColor("#e2ddd8")
     base = ParagraphStyle("base", fontName="Body", fontSize=9.2, leading=13.2, textColor=ink,
                           spaceAfter=5, splitLongWords=1)  # fmt: skip
     small = ParagraphStyle("small", parent=base, fontSize=7.8, leading=10.6, textColor=soft)
@@ -317,7 +317,7 @@ def _chart_pdf(r: dict[str, Any], width: float) -> Any:
         return None
     row, left = 40, 92
     d = Drawing(width, row * len(panels) + 6)
-    blue, orange = HexColor("#0b69a8"), HexColor("#c2410c")
+    teal, coral = HexColor("#00705f"), HexColor("#c23329")
     for i, p in enumerate(panels):
         y = row * (len(panels) - i) - 14
 
@@ -325,28 +325,28 @@ def _chart_pdf(r: dict[str, Any], width: float) -> Any:
             return float(left + (v - p["low"]) / (p["high"] - p["low"]) * (width - left - 4))
 
         d.add(
-            String(0, y - 3, p["label"], fontName="Bold", fontSize=8, fillColor=HexColor("#1c1830"))
+            String(0, y - 3, p["label"], fontName="Bold", fontSize=8, fillColor=HexColor("#16181d"))
         )
         a, b = x(p["published"] - p["margin"]), x(p["published"] + p["margin"])
-        d.add(Rect(a, y - 8, b - a, 16, fillColor=HexColor("#ece7f8"), strokeColor=None))
+        d.add(Rect(a, y - 8, b - a, 16, fillColor=HexColor("#f8ecd2"), strokeColor=None))
         d.add(
-            Line(left, y - 10, width - 4, y - 10, strokeColor=HexColor("#b9b3cc"), strokeWidth=0.6)
+            Line(left, y - 10, width - 4, y - 10, strokeColor=HexColor("#b9b2ac"), strokeWidth=0.6)
         )
         for v, anchor in ((p["low"], "start"), (p["high"], "end")):
             d.add(String(x(v), y - 19, _tick(v, p["is_fraction"]), fontName="Body", fontSize=6.8,
-                         textAnchor=anchor, fillColor=HexColor("#5b5672")))  # fmt: skip
+                         textAnchor=anchor, fillColor=HexColor("#5f6470")))  # fmt: skip
         for v in p["values"]:
-            d.add(Circle(x(v), y, 2, fillColor=None, strokeColor=blue, strokeWidth=0.6))
+            d.add(Circle(x(v), y, 2, fillColor=None, strokeColor=teal, strokeWidth=0.6))
         if p["ci"]:
-            d.add(Line(x(p["ci"][0]), y, x(p["ci"][1]), y, strokeColor=blue, strokeWidth=1.4))
-        d.add(Circle(x(p["reproduced"]), y, 3.2, fillColor=blue, strokeColor=None))
+            d.add(Line(x(p["ci"][0]), y, x(p["ci"][1]), y, strokeColor=teal, strokeWidth=1.4))
+        d.add(Circle(x(p["reproduced"]), y, 3.2, fillColor=teal, strokeColor=None))
         d.add(
             Line(
                 x(p["published"]),
                 y - 8,
                 x(p["published"]),
                 y + 8,
-                strokeColor=orange,
+                strokeColor=coral,
                 strokeWidth=1.8,
             )
         )

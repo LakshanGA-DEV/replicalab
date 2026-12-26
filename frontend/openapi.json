@@ -2180,6 +2180,10 @@
             "title": "Aggregation",
             "type": "string"
           },
+          "computable": {
+            "title": "Computable",
+            "type": "boolean"
+          },
           "definition": {
             "title": "Definition",
             "type": "string"
@@ -2251,6 +2255,7 @@
           "needs",
           "lower",
           "upper",
+          "computable",
           "implementation"
         ],
         "title": "MetricOut",
@@ -2425,6 +2430,12 @@
       },
       "OverviewOut": {
         "properties": {
+          "board": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Board",
+            "type": "object"
+          },
           "counts": {
             "additionalProperties": {
               "type": "integer"
@@ -2500,6 +2511,15 @@
               "$ref": "#/components/schemas/StepOut"
             },
             "title": "Steps",
+            "type": "array"
+          },
+          "workflow": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Workflow",
             "type": "array"
           }
         },
@@ -4514,7 +4534,7 @@
   "info": {
     "description": "Turn published research into independently verifiable experiments.",
     "title": "ReplicaLab API",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -5509,6 +5529,16 @@
             "schema": {
               "default": "",
               "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
               "type": "string"
             }
           },

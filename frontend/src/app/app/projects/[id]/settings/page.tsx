@@ -43,12 +43,12 @@ export default function SettingsPage() {
     <div className="max-w-3xl space-y-5">
       <PageHeader title="Settings" />
       {manage ? <Panel title="General"><General key={p.id} p={p} /></Panel> : <Notice tone="idle">Only administrators and owners can change the settings.</Notice>}
-      <Panel title="People" note="Administrators and owners of the organization can see the project as well.">
+      <Panel id="people" title="People" note="Administrators and owners of the organization can see the project as well.">
         <Load query={members}>{(list) => <Members list={list} base={`/projects/${id}/members`} role={p.role} manage={manage} />}</Load>
         {invited.data?.length ? <ul className="border-t border-line">{invited.data.map((i) => <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span>{i.email}<span className="block text-xs text-slate">Invited as {words(i.role).toLowerCase()}</span></span><Button small tone="ghost" onClick={() => withdraw.mutate(i.id)}>Withdraw</Button></li>)}</ul> : null}
         {manage ? <div className="mt-3 border-t border-line pt-5"><AddPerson path={`/projects/${id}/invitations`} role={p.role} button="Invite" text="Invitation saved." hint="They see the invitation in ReplicaLab when they sign in with this email. No mail is sent." /></div> : null}
       </Panel>
-      <Panel title="Export" note="All records as JSON, with a manifest for every decision. Files are named by their checksum."><a className="inline-flex h-10 items-center gap-2 rounded-md border border-line-strong bg-raised px-4 font-medium hover:border-violet" href={`/api/v1/projects/${id}/export`} download><Download size={16} aria-hidden />Download the project</a></Panel>
+      <Panel title="Export" note="All records as JSON, with a manifest for every decision. Files are named by their checksum."><a className="inline-flex h-10 items-center gap-2 rounded-md border border-line-strong bg-raised px-4 font-medium hover:border-coral" href={`/api/v1/projects/${id}/export`} download><Download size={16} aria-hidden />Download the project</a></Panel>
       {project.can("delete") ? <Panel title="Delete the project" note="It disappears at once. The operator erases the data after the retention period."><Button tone="danger" icon={Trash2} onClick={() => setDeleting(true)}>Delete</Button></Panel> : null}
       <Dialog open={deleting} onClose={() => setDeleting(false)} title="Delete this project?" footer={<><Button tone="ghost" onClick={() => setDeleting(false)}>Keep it</Button><Button tone="danger" disabled={name !== p.name} busy={remove.isPending} onClick={() => remove.mutate()}>Delete the project</Button></>}>
         <Field label={<>Type <b>{p.name}</b> to confirm</>}>{(x) => <Input {...x} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />}</Field>

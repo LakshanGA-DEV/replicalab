@@ -9,7 +9,8 @@ export type Config = {
   split: { method: string; test_fraction: number; validation_fraction: number; stratified: boolean; split_seed: number | null; folds: number; split_column: string; train_value: string; test_value: string; group_column: string; time_column: string };
   preprocessing: { missing: string; scaling: string; encoding: string };
   model: { name: string; parameters: Record<string, unknown> };
-  training: { epochs: number; batch_size: number; learning_rate: number; optimizer: string; weight_decay: number; hidden_layers: number[]; dropout: number; early_stopping_patience: number };
+  training: { epochs: number; batch_size: number; learning_rate: number; optimizer: string; weight_decay: number; hidden_layers: number[]; dropout: number; early_stopping_patience: number;
+    architecture: "mlp" | "plain" | "resnet" | "transformer"; blocks: number; width: number; feedforward: number; heads: number; momentum: number; beta1: number; beta2: number; label_smoothing: number; schedule: "constant" | "step" | "cosine" | "warmup"; warmup_steps: number };
   seeds: number[];
   entrypoint: string;
   arguments: string[];

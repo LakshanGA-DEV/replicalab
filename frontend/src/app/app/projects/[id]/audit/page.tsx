@@ -17,7 +17,7 @@ function MyReviews({ id }: { id: string }) {
   const decide = useSend(({ review, decision }: { review: string; decision: string }) => api(`/projects/${id}/reviews/${review}`, { json: { decision, feedback: text[review] ?? "" } }), { text: "Review sent." });
   const open = reviews.data?.filter((r) => r.reviewer_id === me.data?.user.id && r.decision === "PENDING") ?? [];
   return open.map((r) => (
-    <section key={r.id} className="panel mb-5 border-magenta/50 p-5" aria-label="Review request">
+    <section key={r.id} className="panel mb-5 border-amber/50 p-5" aria-label="Review request">
       <h2 className="text-base font-semibold">Your review of the {r.subject_type} is requested</h2>
       <a className="link text-[0.8125rem]" href={r.subject_type === "methodology" ? `/app/projects/${id}/methodology` : `/app/projects/${id}/experiments/${r.subject_id}`}>Open it</a>
       <Field className="mt-3" label="Feedback">{(p) => <Textarea {...p} maxLength={4000} value={text[r.id] ?? ""} onChange={(e) => setText({ ...text, [r.id]: e.target.value })} />}</Field>

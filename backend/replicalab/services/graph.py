@@ -18,7 +18,7 @@ from replicalab.db.models import (
     VerificationResult,
 )
 from replicalab.services import papers
-from replicalab.verification.metrics import METRICS
+from replicalab.verification.metrics import describe
 
 _GROUPS = {
     "Preprocessing": ("cleaning", "missing_values", "normalization", "encoding",
@@ -137,7 +137,7 @@ def build(db: Session, project: Project) -> dict[str, Any]:
     edge("split", "training", "provides data to")
 
     for metric in dict.fromkeys(r.metric for r in m.results if r.is_primary):
-        s = METRICS.get(metric)
+        s = describe(metric)
         node(f"metric:{metric}", "metric", s.name if s else metric.upper(),
              s.formula if s else "Averaging not stated",
              "OK" if s else "CONFLICT",

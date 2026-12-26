@@ -35,7 +35,7 @@ from replicalab.db.models import (
     utcnow,
 )
 from replicalab.demo import setup as demo
-from replicalab.services import access, accounts, audit, experiments, papers, verification
+from replicalab.services import access, accounts, audit, board, experiments, papers, verification
 from replicalab.services.access import Can
 
 router = APIRouter()
@@ -321,6 +321,15 @@ def overview(project_id: str, user: CurrentUser, db: Db) -> sc.OverviewOut:
                              "criteria": [{"label": c.label, "state": c.state, "level": c.level} for c in v.criteria]} if v else None,
         counts={"papers": count(Paper), "datasets": count(Dataset), "repositories": count(Repository),
                 "experiments": count(Experiment), "comments": count(Comment)},
+        workflow=board.workflow(db, root, paper, m, exp or last),
+        board={
+            "specification": board.specification(m) if m else None,
+            "source": board.source_of(paper) if paper else None,
+            "parts": board.paper_parts(db, paper) if paper else {"tables": [], "figures": []},
+            "dataset": board.dataset_of(dv) if dv else None,
+            "repository": board.repository_of(snap) if snap else None,
+            "events": board.events(db, p.id),
+        },
     )  # fmt: skip
 
 

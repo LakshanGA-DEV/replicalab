@@ -7,7 +7,7 @@ import { Suspense, useState } from "react";
 import { RunSpread } from "@/components/charts";
 import { cx, Empty, LinkButton, Load, Notice, Num, PageHeader, Panel, Select, Table } from "@/components/ui";
 import { api } from "@/lib/api";
-import { difference, metric, pValue, value } from "@/lib/format";
+import { difference, metric, networkName, pValue, settingName, value } from "@/lib/format";
 
 type Test = { ok: boolean; note?: string; test: string; p_value: number | null; mean_difference: number; assumptions: string[] } | null;
 type Comparison = {
@@ -33,7 +33,7 @@ function Page() {
           <div className="space-y-5">
             {c.notes.map((n) => <Notice key={n} tone="idle">{n}</Notice>)}
             <Panel title="What differs" flush>
-              {c.differences.length ? <Table label="Differences in the configuration" head={["Setting", ...c.experiments.map((e) => <Link key={e.id} className="hover:underline" href={`/app/projects/${id}/experiments/${e.id}`}>#{e.number} {e.name}</Link>)]}>{c.differences.map((d) => <tr key={d.path}><td className="font-mono text-xs">{d.path}</td>{c.experiments.map((e) => <td key={e.id} className="break-words">{value(d.values[e.id])}</td>)}</tr>)}</Table> : <p className="px-5 pb-5 text-mist">The configurations are identical.</p>}
+              {c.differences.length ? <Table label="Differences in the configuration" head={["Setting", ...c.experiments.map((e) => <Link key={e.id} className="hover:underline" href={`/app/projects/${id}/experiments/${e.id}`}>#{e.number} {e.name}</Link>)]}>{c.differences.map((d) => <tr key={d.path}><td title={d.path}>{settingName(d.path)}</td>{c.experiments.map((e) => <td key={e.id} className="break-words">{d.path.endsWith("architecture") ? networkName(String(d.values[e.id])) : value(d.values[e.id])}</td>)}</tr>)}</Table> : <p className="px-5 pb-5 text-mist">The configurations are identical.</p>}
             </Panel>
             {m ? (
               <Panel title="Results" action={<Select aria-label="Metric" className="!h-8 !w-auto" value={m.metric} onChange={(e) => setOpen(e.target.value)}>{c.metrics.map((x) => <option key={x.metric} value={x.metric}>{x.label}</option>)}</Select>}>

@@ -258,6 +258,83 @@ def fit_sklearn(config, x, y, train, _validation, test, seed):
     return pipe, pipe.predict(x.iloc[test]), scores, classes, curves
 
 
+def build_network(t, width, outputs):
+    """The networks of the PyTorch template. Each takes one row of a table."""
+    import torch
+    from torch import nn
+
+    size, hidden, drop = t.get("width", 64), t.get("feedforward", 128), t["dropout"]
+    kind = t.get("architecture", "mlp")
+    if kind == "mlp":
+        layers: list[Any] = []
+        for units in t["hidden_layers"]:
+            layers += [nn.Linear(width, units), nn.ReLU()]
+            if drop:
+                layers.append(nn.Dropout(drop))
+            width = units
+        layers.append(nn.Linear(width, outputs))
+        return nn.Sequential(*layers)
+
+    class Block(nn.Module):
+        """Two layers. With a shortcut they learn what to add to their input: x + F(x)."""
+
+        def __init__(self, shortcut):
+            super().__init__()
+            self.shortcut = shortcut
+            self.body = nn.Sequential(
+                nn.BatchNorm1d(size), nn.ReLU(), nn.Linear(size, hidden),
+                nn.BatchNorm1d(hidden), nn.ReLU(), nn.Dropout(drop), nn.Linear(hidden, size),
+            )  # fmt: skip
+
+        def forward(self, x):
+            return x + self.body(x) if self.shortcut else self.body(x)
+
+    if kind in {"resnet", "plain"}:
+        return nn.Sequential(
+            nn.Linear(width, size),
+            *(Block(kind == "resnet") for _ in range(t["blocks"])),
+            nn.BatchNorm1d(size),
+            nn.ReLU(),
+            nn.Linear(size, outputs),
+        )
+
+    class Attention(nn.Module):
+        """Every column becomes a token. Self-attention lets the columns look at each other."""
+
+        def __init__(self):
+            super().__init__()
+            self.weight = nn.Parameter(torch.empty(width, size))
+            self.bias = nn.Parameter(torch.empty(width, size))
+            self.answer = nn.Parameter(torch.empty(1, 1, size))
+            for p in (self.weight, self.bias, self.answer):
+                nn.init.uniform_(p, -(size**-0.5), size**-0.5)
+            layer = nn.TransformerEncoderLayer(
+                size, t["heads"], hidden, drop, "gelu", batch_first=True, norm_first=True
+            )
+            self.encoder = nn.TransformerEncoder(layer, t["blocks"], enable_nested_tensor=False)
+            self.head = nn.Sequential(nn.LayerNorm(size), nn.ReLU(), nn.Linear(size, outputs))
+
+        def forward(self, x):
+            tokens = x.unsqueeze(-1) * self.weight + self.bias
+            tokens = torch.cat([self.answer.expand(len(x), -1, -1), tokens], dim=1)
+            return self.head(self.encoder(tokens)[:, 0])
+
+    return Attention()
+
+
+def rate_factor(t, step, total):
+    """What the learning rate is multiplied with in update `step` (from 1) of `total`."""
+    schedule = t.get("schedule", "constant")
+    if schedule == "step":  # Divided by 10 after half and after three quarters of the training.
+        return 0.1 ** ((step > total * 0.5) + (step > total * 0.75))
+    if schedule == "cosine":
+        return 0.5 * (1 + math.cos(math.pi * (step - 1) / max(1, total)))
+    if schedule == "warmup":  # Linear rise, then the inverse square root of the step.
+        rise = t["warmup_steps"]
+        return min(step / rise, (rise / step) ** 0.5)
+    return 1.0
+
+
 def fit_torch(config, x, y, train, validation, test, seed):
     import numpy as np
     import torch
@@ -289,25 +366,30 @@ def fit_torch(config, x, y, train, validation, test, seed):
             return torch.tensor([classes.index(v) for v in y.iloc[rows]])
         return torch.tensor(y.iloc[rows].to_numpy(), dtype=torch.float32).unsqueeze(1)
 
-    layers: list[Any] = []
-    width = tensors["train"].shape[1]
-    for size in t["hidden_layers"]:
-        layers += [nn.Linear(width, size), nn.ReLU()]
-        if t["dropout"]:
-            layers.append(nn.Dropout(t["dropout"]))
-        width = size
-    layers.append(nn.Linear(width, len(classes) if classify else 1))
-    net = nn.Sequential(*layers)
-    optimizers = {
-        "adam": torch.optim.Adam,
-        "adamw": torch.optim.AdamW,
-        "sgd": torch.optim.SGD,
-        "rmsprop": torch.optim.RMSprop,
-    }
-    optimizer = optimizers[t["optimizer"]](
-        net.parameters(), lr=t["learning_rate"], weight_decay=t["weight_decay"]
+    net = build_network(t, tensors["train"].shape[1], len(classes) if classify else 1)
+    betas = {"betas": (t.get("beta1", 0.9), t.get("beta2", 0.999))}
+    pushed = {"momentum": t.get("momentum", 0.0)}
+    kind, extra = {
+        "adam": (torch.optim.Adam, betas),
+        "adamw": (torch.optim.AdamW, betas),
+        "sgd": (torch.optim.SGD, pushed),
+        "rmsprop": (torch.optim.RMSprop, pushed),
+    }[t["optimizer"]]
+    optimizer = kind(
+        net.parameters(), lr=t["learning_rate"], weight_decay=t["weight_decay"], **extra
     )
-    loss_fn = nn.CrossEntropyLoss() if classify else nn.MSELoss()
+    loss_fn = (
+        nn.CrossEntropyLoss(label_smoothing=t.get("label_smoothing", 0.0))
+        if classify
+        else nn.MSELoss()
+    )
+    # Batch normalisation cannot use a last batch of one row.
+    norm = any(isinstance(m, nn.BatchNorm1d) for m in net.modules())
+    if norm and (t["batch_size"] < 2 or len(train) < 2):
+        fail("This network needs batches of at least two rows.")
+    leave_out = norm and len(train) % t["batch_size"] == 1
+    updates = math.ceil(len(train) / t["batch_size"]) - leave_out
+    step, every = 0, updates * t["epochs"]
     y_train = targets(train)
     y_val = targets(validation) if len(validation) else None
     order = torch.Generator().manual_seed(seed)
@@ -315,7 +397,13 @@ def fit_torch(config, x, y, train, validation, test, seed):
     for epoch in range(1, t["epochs"] + 1):
         net.train()
         total = 0.0
+        seen = 0
         for batch in torch.randperm(len(train), generator=order).split(t["batch_size"]):
+            if leave_out and len(batch) == 1:
+                continue
+            step, seen = step + 1, seen + len(batch)
+            for group in optimizer.param_groups:
+                group["lr"] = t["learning_rate"] * rate_factor(t, step, every)
             optimizer.zero_grad()
             loss = loss_fn(net(tensors["train"][batch]), y_train[batch])
             if not torch.isfinite(loss):
@@ -323,7 +411,7 @@ def fit_torch(config, x, y, train, validation, test, seed):
             loss.backward()
             optimizer.step()
             total += loss.item() * len(batch)
-        curves.append((epoch, "training_loss", total / len(train)))
+        curves.append((epoch, "training_loss", total / seen))
         if y_val is not None:
             net.eval()
             with torch.no_grad():

@@ -28,7 +28,7 @@ function Approval({ e, project }: { e: X; project: string }) {
   const needsCost = approve.error instanceof ApiError && approve.error.code === "cost_confirmation_required";
   if (!can("execute")) return <Notice tone="ask" title="Waiting for approval">A researcher, administrator or owner has to approve this experiment.</Notice>;
   return (
-    <section aria-labelledby="approve" className="panel border-magenta/50">
+    <section aria-labelledby="approve" className="panel border-amber/50">
       <header className="px-5 pt-4 pb-3"><h2 id="approve" className="text-base font-semibold">Approve this experiment</h2><p className="mt-0.5 max-w-[68ch] text-[0.8125rem] text-mist">You approve exactly this configuration and these criteria. Both are stored with a checksum.</p></header>
       <div className="px-5 pb-5">
         <Load query={protocols} rows={3}>{() => p ? (
@@ -140,7 +140,7 @@ function Configuration({ e }: { e: X }) {
         </div>
       ) : tab === "values" ? (
         c.framework === "repository" ? <div className="p-5"><Facts items={[["Script", <code key="s" className="font-mono text-xs">{c.entrypoint}</code>], ["Arguments", <code key="a" className="font-mono text-xs break-all">{joinArguments(c.arguments)}</code>], ["Seeds", c.seeds.join(", ")], ["SHA-256", <Digest key="d" value={e.config_digest} />]]} /></div>
-        : <><Table label="Configuration" head={["Setting", "Value", "Paper", "Origin", "Note"]}>{Object.entries(plan.origins).map(([k, o]) => <tr key={k}><td className="font-mono text-xs">{k.replace("model.parameters.", "")}</td><td className="font-medium break-words">{o.value === null ? "library default" : value(o.value)}</td><td className="text-orange">{value(o.paper_value)}</td><td><Status plain state={o.origin} /></td><td className="min-w-52 text-mist">{o.note}</td></tr>)}</Table><p className="px-5 py-3 text-xs text-slate">Configuration SHA-256: <Digest value={e.config_digest} length={24} /></p></>
+        : <><Table label="Configuration" head={["Setting", "Value", "Paper", "Origin", "Note"]}>{Object.entries(plan.origins).map(([k, o]) => <tr key={k}><td className="font-mono text-xs">{k.replace("model.parameters.", "")}</td><td className="font-medium break-words">{o.value === null ? "library default" : value(o.value)}</td><td className="text-coral">{value(o.paper_value)}</td><td><Status plain state={o.origin} /></td><td className="min-w-52 text-mist">{o.note}</td></tr>)}</Table><p className="px-5 py-3 text-xs text-slate">Configuration SHA-256: <Digest value={e.config_digest} length={24} /></p></>
       ) : tab === "environment" ? (
         env ? <div className="grid gap-x-10 gap-y-5 p-5 md:grid-cols-2">
           <Facts items={[["Isolation", env.isolation === "docker" ? "Container without network" : "Process (development only)"], ["Image", <span key="i" className="font-mono text-xs break-all">{env.image}</span>], ["Image digest", <Digest key="d" value={env.image_digest} />], ["Python", env.python_version], ["Processor", hardware?.cpu ?? "—"], ["Platform", <span key="p" className="text-xs break-all">{hardware?.platform ?? "—"}</span>], ["GPU", hardware?.gpu ?? "None"]]} />
@@ -163,7 +163,7 @@ function Runs({ e, project }: { e: X; project: string }) {
   const ended = e.runs.filter((r) => !["PENDING", "RUNNING"].includes(r.state)).length;
   return (
     <Panel title="Runs" note={isRunning(e.state) ? `${ended} of ${e.runs.length} finished` : undefined} flush>
-      {isRunning(e.state) ? <div className="mx-5 mb-4 flex gap-1" role="progressbar" aria-label="Runs finished" aria-valuemin={0} aria-valuemax={e.runs.length} aria-valuenow={ended}>{e.runs.map((r) => <span key={r.id} className={cx("h-1.5 flex-1 rounded-full", r.state === "COMPLETED" ? "bg-blue" : r.state === "RUNNING" ? "live-dot bg-blue/60" : r.state === "PENDING" ? "bg-raised" : "bg-bad")} />)}</div> : null}
+      {isRunning(e.state) ? <div className="mx-5 mb-4 flex gap-1" role="progressbar" aria-label="Runs finished" aria-valuemin={0} aria-valuemax={e.runs.length} aria-valuenow={ended}>{e.runs.map((r) => <span key={r.id} className={cx("h-1.5 flex-1 rounded-full", r.state === "COMPLETED" ? "bg-teal" : r.state === "RUNNING" ? "live-dot bg-teal/60" : r.state === "PENDING" ? "bg-raised" : "bg-bad")} />)}</div> : null}
       <Table dense label="Runs" head={["Seed", "State", ...targets.map((t) => ({ text: names.name(t), right: true })), { text: "Duration", right: true }, { text: "Memory", right: true }, ""]}>
         {e.runs.map((r) => {
           const usage = r.usage as { wall_seconds?: number; peak_memory_mb?: number };

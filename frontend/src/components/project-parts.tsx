@@ -14,7 +14,7 @@ export function FileDrop({ accept, hint, file, onFile, label }: { accept: string
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); onFile(e.dataTransfer.files[0] ?? null); };
   return (
     <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}
-      className={cx("flex flex-col items-center rounded-lg border border-dashed px-5 py-7 text-center transition-colors", over ? "border-violet bg-violet/10" : "border-line-strong")}>
+      className={cx("flex flex-col items-center rounded-lg border border-dashed px-5 py-7 text-center transition-colors", over ? "border-coral bg-coral/10" : "border-line-strong")}>
       <Upload size={20} aria-hidden className="mb-2 text-slate" />
       <input ref={input} id={id} type="file" accept={accept} aria-label={label} className="sr-only" onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
       {file ? <p className="font-medium break-all">{file.name} <span className="font-normal text-slate">{bytes(file.size)}</span></p> : <p className="font-medium">Drop the file here</p>}
@@ -26,10 +26,10 @@ export function FileDrop({ accept, hint, file, onFile, label }: { accept: string
 
 type Evidence = { page: number | null; location: string; quote: string; method?: string; verified?: boolean };
 
-/** Orange always means: this is what the paper says. */
+/** Coral at the edge always means: this is what the paper says. */
 export function EvidenceQuote({ evidence, compact }: { evidence: Evidence; compact?: boolean }) {
   return (
-    <blockquote className={cx("rounded-r-md border-l-2 border-orange bg-orange/5 px-3", compact ? "py-1.5 text-xs" : "py-2.5 text-[0.8125rem]")}>
+    <blockquote className={cx("rounded-r-md border-l-2 border-coral bg-coral/5 px-3", compact ? "py-1.5 text-xs" : "py-2.5 text-[0.8125rem]")}>
       <p className="break-words">{evidence.quote}</p>
       <footer className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate">
         <Quote size={11} aria-hidden />

@@ -1,9 +1,10 @@
 "use client";
 
-import { FlaskConical, Plus, Sparkle } from "lucide-react";
+import { BookOpen, Database, FlaskConical, FolderKanban, GitBranch, Plus, Sparkle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Empty, LinkButton, Load, More, Notice, PageHeader, Panel, Status } from "@/components/ui";
+import { ProjectTile } from "@/components/project-tile";
+import { Button, cx, Empty, LinkButton, Load, More, Notice, PageHeader, Panel, Status } from "@/components/ui";
 import { api, type S } from "@/lib/api";
 import { ago, words } from "@/lib/format";
 import { useApi, useMe, useSend } from "@/lib/hooks";
@@ -11,7 +12,8 @@ import { useApi, useMe, useSend } from "@/lib/hooks";
 type Active = { id: string; project_id: string; project_name: string; number: number; name: string; state: string; runs_total: number; runs_done: number };
 type Event = { id: string; project_id: string; project_name: string; summary: string; actor: string; at: string };
 const order = ["REPRODUCED", "PARTIALLY_REPRODUCED", "NOT_REPRODUCED", "INCONCLUSIVE", "BLOCKED"];
-const bar: Record<string, string> = { REPRODUCED: "bg-good", PARTIALLY_REPRODUCED: "bg-warn", NOT_REPRODUCED: "bg-bad", INCONCLUSIVE: "bg-idle", BLOCKED: "bg-idle/50" };
+const bar: Record<string, string> = { REPRODUCED: "bg-good", PARTIALLY_REPRODUCED: "bg-warn", NOT_REPRODUCED: "bg-bad", INCONCLUSIVE: "bg-idle", BLOCKED: "bg-sky" };
+const tiles = [["projects", "Projects", "/app/projects", FolderKanban, "text-coral"], ["papers", "Papers read", "/app/projects", BookOpen, "text-amber"], ["datasets", "Datasets", "/app/datasets", Database, "text-teal"], ["repositories", "Repositories", "/app/repositories", GitBranch, "text-amber"], ["experiments", "Experiments", "/app/experiments", FlaskConical, "text-teal"]] as const;
 
 export function useDemo() {
   const router = useRouter();
@@ -36,13 +38,17 @@ export default function Dashboard() {
           </Panel>
         );
         return (
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-            <div className="space-y-5">
+          <>
+          <ul className="mb-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">{tiles.map(([key, label, href, Icon, tone]) => (
+            <li key={key} className="max-sm:last:col-span-2"><Link href={href} className="panel lift flex items-center justify-between gap-3 px-4 py-3.5"><span><span className="block text-[0.8125rem] text-mist">{label}</span><span className="tnum block text-2xl leading-tight font-semibold">{d.counts[key] ?? 0}</span></span><Icon size={26} strokeWidth={1.5} aria-hidden className={cx("shrink-0", tone)} /></Link></li>))}</ul>
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+            <div className="space-y-4">
               {d.workers.length === 0 ? <Notice title="No worker is online">Papers and experiments wait in the queue until a worker starts. Run <code className="font-mono">make worker</code> in the project folder.</Notice> : null}
               <Panel title="Projects" action={<More href="/app/projects">All projects</More>} flush>
                 <ul>{d.projects.map((p) => (
                   <li key={p.id} className="border-t border-line">
-                    <Link href={`/app/projects/${p.id}`} className="grid gap-x-4 gap-y-1 px-5 py-3.5 transition-colors hover:bg-raised/60 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <Link href={`/app/projects/${p.id}`} className="grid gap-x-4 gap-y-1 px-5 py-3 transition-colors hover:bg-raised/60 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
+                      <span className="max-sm:hidden"><ProjectTile small about={`${p.domain} ${p.name} ${p.paper_title}`} /></span>
                       <span className="min-w-0"><span className="block truncate font-medium">{p.name}</span><span className="block truncate text-[0.8125rem] text-slate">{p.paper_title || "No paper yet"}</span></span>
                       <span className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:justify-end"><span className="text-[0.8125rem] text-mist">{p.next_step}</span>{p.outcome ? <Status state={p.outcome} /> : null}</span>
                     </Link>
@@ -62,7 +68,7 @@ export default function Dashboard() {
                   <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2 text-[0.8125rem] first:pt-0"><Link href={`/app/projects/${e.project_id}/audit`} className="hover:underline">{e.summary}</Link><span className="text-xs text-slate">{e.project_name}, {ago(e.at)}</span></li>))}</ol>
               </Panel>
             </div>
-            <div className="space-y-5">
+            <div className="space-y-4">
               <Panel title="Outcomes" note={total ? `Latest decision of ${total} experiment${total === 1 ? "" : "s"}` : undefined}>
                 {total ? (
                   <>
@@ -71,9 +77,10 @@ export default function Dashboard() {
                   </>
                 ) : <p className="text-mist">Decisions appear after the first completed experiment.</p>}
               </Panel>
-              <Panel title="Your lab"><dl className="grid grid-cols-2 gap-y-3">{(["papers", "datasets", "repositories", "experiments"] as const).map((k) => <div key={k}><dd className="tnum font-display text-2xl font-semibold">{d.counts[k]}</dd><dt className="text-[0.8125rem] text-slate">{words(k)}</dt></div>)}</dl></Panel>
+              <Panel title="Workers">{d.workers.length ? <ul className="space-y-2.5">{(d.workers as unknown as { name: string; cpus: number; memory_mb: number; sandbox_ready: boolean }[]).map((w) => <li key={w.name} className="flex items-center justify-between gap-3"><span className="min-w-0"><span className="block truncate font-mono text-xs">{w.name}</span><span className="block text-xs text-slate">{w.cpus} cores, {Math.round(w.memory_mb / 1024)} GB</span></span><Status plain state={w.sandbox_ready ? "PASSED" : "FAILED"} label={w.sandbox_ready ? "Ready" : "Not ready"} /></li>)}</ul> : <p className="text-mist">None is online.</p>}</Panel>
             </div>
           </div>
+          </>
         );
       }}</Load>
     </>

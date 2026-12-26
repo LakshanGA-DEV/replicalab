@@ -12,11 +12,16 @@ from typing import Any
 
 from replicalab.core.enums import CriterionState as C
 from replicalab.core.enums import EvidenceState, Outcome
-from replicalab.planning.config import MODEL_PARAMETERS, MetricTarget, ProtocolDefinition
+from replicalab.planning.config import (
+    MODEL_PARAMETERS,
+    TRAINING_NAMES,
+    MetricTarget,
+    ProtocolDefinition,
+)
 from replicalab.verification import stats
 from replicalab.verification.metrics import METRICS, comparable
 
-ENGINE_VERSION = "1.1.0"
+ENGINE_VERSION = "1.2.0"
 _EPS = 1e-12
 
 CRITICAL, MAJOR, INFO = "critical", "required", "informative"
@@ -296,10 +301,16 @@ def conditions(e: Evidence) -> list[Criterion]:
                               "The paper does not describe its preprocessing."))  # fmt: skip
 
         torch = c["framework"] == "pytorch"
-        used_model = "mlp" if torch else c["model"]["name"]
+        used_model = c["training"].get("architecture", "mlp") if torch else c["model"]["name"]
         pairs = [("model", f["model"]["value"], used_model)] if _stated(f.get("model")) else []
-        out.append(_condition("model_match", "Same model", level("model_match"), pairs, [],
-                              "The paper does not name one main model."))  # fmt: skip
+        # The template follows the idea of such a network, never its exact layers.
+        deep = used_model in {"resnet", "transformer"}
+        same = _condition("model_match", "Same kind of model" if deep else "Same model",
+                          level("model_match"), pairs, [],
+                          "The paper does not name one main model.")  # fmt: skip
+        if deep:
+            same.explanation += " The template builds this kind of network for tables, not the exact layers of the paper."
+        out.append(same)
 
         params = c["model"]["parameters"]
         training = c["training"]
@@ -309,8 +320,11 @@ def conditions(e: Evidence) -> list[Criterion]:
             name = key.removeprefix("hp.")
             if key.startswith("hp."):
                 short = "hidden_layer_sizes" if name == "hidden_layers" and not torch else name
-                if torch and name in training:
-                    used = training[name]
+                trained = TRAINING_NAMES.get(name, name)
+                if torch and used_model == "mlp" and trained != name:
+                    continue
+                if torch and trained in training:
+                    used = training[trained]
                 elif not torch and short in accepted:
                     used = params.get(short, "library default")
                 else:

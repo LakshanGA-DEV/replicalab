@@ -1,6 +1,6 @@
 # A single-host installation. Put a proxy with TLS in front of port 3000 (docs/DEPLOYMENT_GUIDE.md).
 x-app: &app
-  image: replicalab/app:1.1.0
+  image: replicalab/app:1.2.0
   restart: unless-stopped
   read_only: true
   tmpfs: [/tmp, "/data/runtime:uid=10001,gid=10001"]
@@ -63,7 +63,7 @@ services:
   # service has no other task, no published port and no route to the internet.
   runner:
     <<: *app
-    image: replicalab/runner:1.1.0
+    image: replicalab/runner:1.2.0
     build: { context: backend, target: runner }
     environment:
       <<: *env
@@ -79,7 +79,7 @@ services:
     depends_on: { api: { condition: service_healthy } }
 
   web:
-    image: replicalab/web:1.1.0
+    image: replicalab/web:1.2.0
     build: { context: frontend }
     restart: unless-stopped
     cap_drop: [ALL]

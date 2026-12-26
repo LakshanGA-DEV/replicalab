@@ -7,7 +7,7 @@
 
 **[See it in action](#screenshots)**: screenshots of the main pages.
 
-![Home page of ReplicaLab](docs/images/landing.webp)
+![ReplicaLab on a desktop and a phone, with the graph, evidence, data, code, runs, statistics and audit trail of one study](docs/images/board.webp)
 
 ## Why I built it
 
@@ -18,12 +18,13 @@ Answering this by hand means reading the methods section five times, guessing wh
 ## What it does
 
 - **Reads papers** from a PDF, a DOI, arXiv or a web address, and extracts data, model, settings and results. Each value has its quote and page, or it is marked as missing, ambiguous or conflicting.
-- **Reads results tables** the way papers print them: without borders, in two columns, with headings over several columns and with ± or intervals. You search the numbers and tick the ones to reproduce.
+- **Reads results tables** the way papers print them: without borders, in two columns, with headings over several columns and with ± or intervals. It knows accuracy, F1, AUC, error rates, BLEU, perplexity and more. You search the numbers and tick the ones to reproduce.
 - **Lets you correct everything.** Corrections are new versions. The paper's own value always stays visible.
 - **Checks the data** for duplicates across the split, leakage of the target or the future, and overlapping groups.
 - **Inspects the authors' code** without running it, and lists where it differs from the paper.
 - **Draws the method as a graph**, including the parts that are missing.
 - **Plans an experiment** with scikit-learn, PyTorch or the authors' own script. You see the origin of every setting before you approve it.
+- **Trains the network the paper is about:** fully connected, residual or attention networks, with the paper's learning rate schedule, momentum, warm-up and label smoothing. They work on tables, so for images and text you run the authors' code.
 - **Runs it in Docker** without network, without privileges and with limits, once per seed, with live logs.
 - **Calculates the metrics itself** from the predictions. A number printed by a script is only a claim.
 - **Decides by rules that you locked before the run:** `REPRODUCED`, `PARTIALLY_REPRODUCED`, `NOT_REPRODUCED`, `BLOCKED` or `INCONCLUSIVE`, with every criterion listed.
@@ -38,11 +39,12 @@ A failed run never counts as evidence against a paper.
 | | |
 |---|---|
 | ![Project overview](docs/images/overview.webp) **Project overview** | ![Methodology with evidence](docs/images/methodology.webp) **Methodology with quotes and pages** |
-| ![Methodology graph](docs/images/graph.webp) **Methodology graph** | ![Plan of an experiment](docs/images/plan.webp) **Plan, with the origin of each setting** |
-| ![Finished experiment](docs/images/experiment.webp) **Experiment with five seeds** | ![Verification](docs/images/verification.webp) **Verification, criterion by criterion** |
-| ![Evaluation lab](docs/images/evaluation.webp) **Evaluation lab** | ![Dashboard on a phone](docs/images/mobile.webp) **On a phone** |
+| ![Knowledge graph](docs/images/graph.webp) **Knowledge graph** | ![Plan of an experiment](docs/images/plan.webp) **Choice of network, with the origin of each setting** |
+| ![Four networks compared](docs/images/experiment.webp) **Deep networks with and without shortcuts** | ![Verification](docs/images/verification.webp) **Verification, criterion by criterion** |
+| ![Evaluation lab](docs/images/evaluation.webp) **Evaluation lab** | ![Light theme](docs/images/light.webp) **Light theme** |
+| ![Home page](docs/images/landing.webp) **Home page** | <img src="docs/images/mobile.webp" alt="Overview on a phone" width="300"> **On a phone** |
 
-The study in the pictures is synthetic and labelled as such. The experiments were really executed.
+The pump study in the pictures is synthetic and labelled as such. The other projects use real papers. All experiments were really executed.
 
 ## Quick start
 
@@ -89,29 +91,43 @@ Extraction uses fixed rules, so the same paper always gives the same result and 
 
 | Check | Result |
 |---|---|
-| Backend tests | 356 passed on SQLite with real Docker containers, 95 on PostgreSQL |
+| Backend tests | 404 passed on SQLite with real Docker containers, 97 on PostgreSQL |
 | Browser tests | 9 passed: the whole journey, choosing results, roles, keyboard, and every page in dark, light, tablet and phone size without accessibility violations found by axe-core |
 | Controlled experiments with a known answer | 8 of 8 decided correctly |
-| Settings from held-out synthetic documents | F1 0.977 (0.969 before any change) |
-| Results tables of 20 published papers | See below |
+| Settings from held-out synthetic documents | F1 0.977 |
+| Results tables of 23 published papers | See below |
 | Backup and restore on PostgreSQL | No difference |
 
-**On real papers.** 20 machine learning papers were drawn at random, and one results table of each was written down before the extractor saw it. The first run on a set is the fair number, because its errors were then used to improve the rules.
+**On real papers.** 20 machine learning papers were drawn at random, and one results table of each was written down before the extractor saw it. Then came three famous papers with all their results tables. The first run on a set is the fair number, because its errors were then used to improve the rules.
 
 | Papers | Printed values | Right among the values found, first run | Found, first run | After the fixes |
 |---|---|---|---|---|
 | First 12 | 260 | 67% | 59% | 100% right, 100% found |
 | Next 8, with the improved rules | 357 | **94%** | **42%** | 100% right, 67% found |
+| [Attention Is All You Need](https://arxiv.org/abs/1706.03762), [Deep Residual Learning](https://arxiv.org/abs/1512.03385), [Word2Vec](https://arxiv.org/abs/1301.3781) | 277 | **95%** | **51%** | 100% right, 100% found |
 
 So for a paper it has never seen, expect that nearly every number it shows is right, and that about half of the numbers are missing. Version 1.0.0 found 14% on the first 12 papers.
+
+### The idea of ResNet, trained here
+
+The ResNet paper says that shortcuts keep very deep networks trainable. I tested this claim on a small public dataset, 1,797 handwritten digits, with the paper's optimizer, momentum, weight decay and batch size, and five seeds each:
+
+| Network | Mean test error |
+|---|---|
+| 17 residual blocks (36 layers) | **2.11%** |
+| The same 36 layers without shortcuts | 47.94% |
+| 3 residual blocks (8 layers) | 2.17% |
+| The same 8 layers without shortcuts | 2.22% |
+
+Without shortcuts the deep network fails, and the shallow one does not. That is the paper's point. It is **not** a reproduction of its 6.43% on CIFAR-10: other data, other layers. ReplicaLab says so itself and decides `INCONCLUSIVE`.
 
 Details: [testing](docs/TESTING_STRATEGY.md), [evaluation](docs/AI_EVALUATION_FRAMEWORK.md), [performance](docs/REPLICALAB_PERFORMANCE_REPORT.md).
 
 ## What it cannot do yet
 
-- **Real papers still need your check.** Tables with several values in one cell, rotated labels and numbers shown only in figures are often missed. The 20 papers are all from machine learning, and the expected values were not checked by a second person.
-- No published paper has been reproduced with it from start to end yet.
-- No GPU. PyTorch runs small networks for tables on the CPU.
+- **Real papers still need your check.** Tables with several values in one cell, rotated labels and numbers shown only in figures are often missed. The 23 papers are all from machine learning, and the expected values were not checked by a second person.
+- No published paper has been reproduced with it from start to end yet. The translation, ImageNet and word vector experiments of the three papers above need GPUs and data that it does not handle.
+- No GPU. PyTorch trains small networks for tables on the CPU. BLEU, perplexity and mAP are read from papers but cannot be calculated from a run.
 - arXiv, Crossref, OpenAlex, GitHub and Hugging Face are tested with recorded or constructed answers, not live.
 - It fits a team that trusts its members. Before you open it to strangers, read the [security review](docs/REPLICALAB_SECURITY_RELEASE_REVIEW.md).
 - There is no password reset by email.

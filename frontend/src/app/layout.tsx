@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: { default: "ReplicaLab", template: "%s · ReplicaLab" },
   description: "Turn published research into independently verifiable experiments.",
 };
-export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f6f4fc" }, { color: "#090716" }] };
+export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f7f5f3" }, { color: "#0a0b11" }] };
 
 // Runs before the first paint, so a stored light theme does not flash dark.
 const theme = `try{if(localStorage.getItem("replicalab-theme")==="light")document.documentElement.dataset.theme="light"}catch(e){}`;

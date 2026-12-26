@@ -2259,6 +2259,8 @@ export interface components {
         MetricOut: {
             /** Aggregation */
             aggregation: string;
+            /** Computable */
+            computable: boolean;
             /** Definition */
             definition: string;
             /** Direction */
@@ -2334,6 +2336,13 @@ export interface components {
         };
         /** OverviewOut */
         OverviewOut: {
+            /**
+             * Board
+             * @default {}
+             */
+            board: {
+                [key: string]: unknown;
+            };
             /** Counts */
             counts: {
                 [key: string]: number;
@@ -2361,6 +2370,13 @@ export interface components {
             } | null;
             /** Steps */
             steps: components["schemas"]["StepOut"][];
+            /**
+             * Workflow
+             * @default []
+             */
+            workflow: {
+                [key: string]: unknown;
+            }[];
         };
         /** Page[AgentRunOut] */
         Page_AgentRunOut_: {
@@ -3970,6 +3986,7 @@ export interface operations {
         parameters: {
             query?: {
                 state?: string;
+                q?: string;
                 limit?: number;
                 offset?: number;
             };

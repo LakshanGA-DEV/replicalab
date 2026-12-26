@@ -427,12 +427,12 @@ def _one_target_each(metrics: list[str]) -> None:
 def _write_results(
     db: Session, base: Methodology, m: Methodology, user: User, results: list[dict[str, Any]]
 ) -> None:
-    from replicalab.verification.metrics import METRICS, UNSPECIFIED
+    from replicalab.verification.metrics import UNSPECIFIED, describe
 
     old = {r.id: r for r in base.results}
     _one_target_each([r["metric"] for r in results if r.get("is_primary")])
     for i, r in enumerate(results):
-        if r["metric"] not in METRICS and r["metric"] not in UNSPECIFIED:
+        if describe(r["metric"]) is None and r["metric"] not in UNSPECIFIED:
             raise Invalid(f"Unknown metric {r['metric']}.")
         source = old.get(r.get("id") or "")
         same_value = source is not None and source.value == r["value"]

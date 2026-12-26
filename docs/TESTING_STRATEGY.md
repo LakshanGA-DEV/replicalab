@@ -5,7 +5,7 @@
 | `make test` | All backend tests and the frontend unit tests | Docker and the sandbox image for the sandbox tests. Without them those tests are skipped and say so. |
 | `make test-postgres` | Integration tests on PostgreSQL | `TEST_DATABASE_URL` |
 | `make e2e` | A temporary installation in a real browser. Stops when a port is already in use. | Docker, Chromium |
-| `make evaluate-papers` | Reading of 20 published papers | Internet, once |
+| `make evaluate-papers` | Reading of 23 published papers | Internet, once |
 | `make lint` | Style, types, and whether the generated references are current | |
 | `make audit` | Known vulnerabilities in dependencies | Internet |
 | `make restore-drill` | Backup, restore and comparison | Running compose installation |
@@ -31,6 +31,7 @@
 | Counting in the benchmark with published papers | `unit/test_real_papers.py` |
 | Metrics and statistics | `unit/test_metrics.py`, `unit/test_stats.py` |
 | Decision rules and edge cases | `unit/test_engine.py` |
+| Plans made from papers, networks and their limits | `unit/test_planner.py` |
 | Data checks, leakage, archives, code inspection | `unit/test_artifacts.py` |
 | Addresses, redirects, providers, retries | `unit/test_net_and_providers.py` |
 | Language model client | `unit/test_language_model.py`, against a local server |
@@ -49,16 +50,16 @@ development set fails a test, and the held-out set is never used for that.
 
 ## Last run
 
-25 December 2026, Python 3.13, Node 22, Docker 29, 2 CPU cores.
+26 December 2026, Python 3.13, Node 22, Docker 29, 2 CPU cores.
 
 | Check | Result |
 |---|---|
-| Backend, SQLite and Docker sandbox | 356 passed, 91% of the lines covered |
-| Backend integration tests, PostgreSQL 16 | 95 passed, 1 skipped (SQLite only), 13 Docker tests left out here |
-| Frontend unit tests | 10 passed |
+| Backend, SQLite and Docker sandbox | 404 passed, 92% of the lines covered |
+| Backend integration tests, PostgreSQL 16 | 97 passed, 1 skipped (SQLite only), 16 Docker tests left out here |
+| Frontend unit tests | 13 passed |
 | Browser (`make e2e`) | 9 passed. 31 pages in four combinations of size and theme, no violation found by axe-core |
 | Browser journeys against the compose installation | 4 passed with version 1.0.0, not repeated |
-| Update of a database written by version 1.0.0 | Data complete, decisions unchanged |
+| Update of a database written by version 1.0.0 | Data complete, decisions unchanged. Done with 1.1.0. Version 1.2.0 has no new migration. |
 | ruff, mypy strict, ESLint, TypeScript | No findings |
 | pip-audit, npm audit | One accepted finding, none |
 | CI on GitHub: Python 3.12, PostgreSQL 17, official images | All four jobs passed |
@@ -68,5 +69,5 @@ development set fails a test, and the held-out set is never used for that.
 
 - Tests against live arXiv, Crossref, OpenAlex, GitHub, Hugging Face and Kaggle.
 - Browsers other than Chromium. Screen readers.
-- The PyTorch template in its own image. It was tested with PyTorch in the test environment.
+- The full experiments of the three papers in the benchmark: translation, ImageNet, COCO and Google News.
 - GPU, several hosts, database and storage outage.

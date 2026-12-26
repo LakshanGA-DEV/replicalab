@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
@@ -17,19 +18,21 @@ import yaml
 
 from replicalab.core.config import get_settings
 from replicalab.core.enums import EvidenceState as S
-from replicalab.core.errors import Invalid
+from replicalab.core.errors import Invalid, Unavailable
 from replicalab.extraction import rules
 from replicalab.ingestion import pdf
 from replicalab.providers.net import Endpoint
+from replicalab.providers.research import ARXIV
 
 HERE = Path(__file__).parent
 SOURCE = Endpoint("PMLR", ("raw.githubusercontent.com",))
+SPLITS = ("held-out", "fresh", "landmark")
 SETTINGS = ("optimizer", "learning_rate", "batch_size", "epochs", "train_fraction",
             "validation_fraction", "test_fraction", "cross_validation", "run_count", "framework")  # fmt: skip
 
 LIMITATIONS = [
     "Only the first run is a fair estimate for papers nobody has looked at. The errors it showed were then used to improve the rules.",
-    "20 machine learning papers with one results table each. Papers of other fields and journals can look very different.",
+    "23 machine learning papers: 20 drawn at random with one results table each, and 3 well-known ones with all results tables. Papers of other fields and journals can look very different.",
     "The expected values were written down once and not checked by a second person.",
     "Tables with several values in one cell, rotated labels and values shown only in figures are often missed.",
 ]  # fmt: skip
@@ -77,7 +80,8 @@ def label_right(wanted: list[Any], results: list[rules.ExtractedResult]) -> bool
 def read(paper: dict[str, Any], folder: Path) -> rules.Extraction:
     file = folder / f"{paper['id']}.pdf"
     if not file.exists():
-        file.write_bytes(SOURCE.get(paper["url"], max_bytes=get_settings().max_paper_bytes).body)
+        source = ARXIV if paper["url"].startswith("https://arxiv.org/") else SOURCE
+        file.write_bytes(source.get(paper["url"], max_bytes=get_settings().max_paper_bytes).body)
     if hashlib.sha256(file.read_bytes()).hexdigest() != paper["sha256"]:
         raise Invalid(f"{paper['id']}: the published file has changed.", code="paper_changed")
     s = get_settings()
@@ -101,20 +105,29 @@ def first_run(split: str) -> dict[str, Any]:
     return _rates(r["right"], r["extracted"], r["values"])
 
 
+def _tables(paper: dict[str, Any]) -> dict[str, dict[str, list[float]]]:
+    many: dict[str, dict[str, list[float]]] | None = paper.get("tables")
+    return many or {paper["table"]: paper["results"]}
+
+
 def score(papers: list[dict[str, Any]], folder: Path) -> dict[str, Any]:
     settings, by_paper, errors = Counter[str](), {}, []
     right = extracted = expected = labels = labels_right = 0
     for paper in papers:
         x = read(paper, folder)
-        title = re.compile(rf"^(?:Table|Tab\.)\s*{paper['table']}\b", re.I)
-        table = [r for r in x.results if title.match(r.evidence.location)]
-        a, b, c = compare_table(paper["results"], [(r.metric, r.value) for r in table])
-        right, extracted, expected = right + a, extracted + b, expected + c
-        by_paper[paper["id"]] = _rates(a, b, c)
-        if a < max(b, c):
-            errors.append({"document": paper["id"], "field": f"Table {paper['table']}",
-                           "kind": "values", "expected": f"{c} values",
-                           "found": f"{b} values, {a} right"})  # fmt: skip
+        table: list[rules.ExtractedResult] = []
+        sums = [0, 0, 0]
+        for number, wanted_values in _tables(paper).items():
+            title = re.compile(rf"^(?:Table|Tab\.)\s*{number}\b", re.I)
+            mine = [r for r in x.results if title.match(r.evidence.location)]
+            a, b, c = compare_table(wanted_values, [(r.metric, r.value) for r in mine])
+            table, sums = table + mine, [sums[0] + a, sums[1] + b, sums[2] + c]
+            if a < max(b, c):
+                errors.append({"document": paper["id"], "field": f"Table {number}",
+                               "kind": "values", "expected": f"{c} values",
+                               "found": f"{b} values, {a} right"})  # fmt: skip
+        right, extracted, expected = right + sums[0], extracted + sums[1], expected + sums[2]
+        by_paper[paper["id"]] = _rates(sums[0], sums[1], sums[2])
         for wanted in paper.get("labels", []):
             ok = label_right(wanted, table)
             labels, labels_right = labels + 1, labels_right + ok
@@ -154,7 +167,16 @@ def run(split: str, folder: Path | None = None) -> dict[str, Any]:
 
 
 def run_all(folder: Path | None = None, save: bool = True) -> dict[str, Any]:
-    found = {split: run(split, folder) for split in ("held-out", "fresh")}
+    found, first = {}, None
+    for split in SPLITS:
+        try:
+            found[split] = run(split, folder)
+        except (Invalid, Unavailable) as exc:
+            # The sets have different publishers. One of them can be out of reach.
+            first = first or exc
+            print(f"Skipped the set {split}: {exc.message}", file=sys.stderr)
+    if first and not found:
+        raise first
     if save:
         from replicalab.db.models import BenchmarkRun
         from replicalab.db.session import session_scope

@@ -17,7 +17,7 @@ from replicalab.core.enums import EvidenceState as S
 from replicalab.extraction.catalogue import FIELDS, HYPERPARAMETER_PREFIX
 from replicalab.extraction.results import metric_in, published
 
-VERSION = "rules-1.2.0"
+VERSION = "rules-1.3.0"
 
 KNOWN_HEADINGS = {
     "abstract", "introduction", "background", "related work", "method", "methods",
@@ -230,7 +230,9 @@ MODELS: list[tuple[str, str]] = [
     ("ridge", r"ridge regression"),
     ("linear_regression", r"(?:ordinary least squares|(?<!non-)linear regression)"),
     ("mlp", r"multi[- ]?layer perceptrons?|MLPs?|feed[- ]?forward (?:neural )?networks?"),
-    ("cnn", r"convolutional neural networks?|CNNs?|ResNet-?\d*|VGG-?\d*|U-Net|EfficientNet"),
+    ("resnet", r"ResNets?(?:-?\d+)?|(?:deep )?residual (?:neural )?(?:net(?:work)?s?|learning)"),
+    ("cnn", r"convolutional neural networks?|CNNs?|VGG-?\d*|U-Net|EfficientNet"),
+    ("word_embedding", r"word2vec|skip-?gram|CBOW|continuous bag[- ]of[- ]words"),
     ("rnn", r"LSTMs?|GRUs?|recurrent neural networks?"),
     ("transformer", r"transformer(?: encoder| model)?s?|BERT|RoBERTa|ViT"),
 ]  # fmt: skip
@@ -250,6 +252,16 @@ HYPERPARAMETERS: list[tuple[str, str, str]] = [
     ("n_neighbors", r"(?:n_neighbors|(?:neighbou?rs?|k-?NN)[^.]{0,30}\bk\s*=|number of neighbou?rs)" + _V.format(_NUM), "int"),
     ("alpha", r"(?:\balpha|α)\s*(?:=|of)\s*(?P<v>" + _NUM + ")", "float"),
     ("dropout", r"dropout(?: rate| probability)?" + _V.format(_NUM), "float"),
+    ("dropout", r"\bP\s?_?drop\s*=\s*(?P<v>" + _NUM + ")", "float"),
+    ("momentum", r"(?<!Nesterov )\bmomentum" + _V.format(r"0?\.\d+"), "float"),
+    ("label_smoothing", r"label smoothing(?: of| with)?(?: value| rate| factor)?(?: [ϵε]\s?(?:ls)?)?" + _V.format(r"0?\.\d+"), "float"),
+    ("warmup_steps", r"warm-?up[_ ]steps" + _V.format(_NUM), "int"),
+    ("n_heads", r"\bh\s*=\s*(?P<v>\d+)\s+(?:parallel )?attention|\b(?P<w>\d+)\s+(?:self-)?attention heads\b", "int"),
+    ("n_layers", r"\bN\s*=\s*(?P<v>\d+)\s+identical layers", "int"),
+    ("hidden_size", r"\bd\s?_?model\s*=\s*(?P<v>\d+)", "int"),
+    ("feedforward_size", r"\bd\s?_?ff\s*=\s*(?P<v>\d+)", "int"),
+    ("beta1", r"\bβ\s?_?1\s*=\s*(?P<v>0?\.\d+)", "float"),
+    ("beta2", r"\bβ\s?_?2\s*=\s*(?P<v>0?\.\d+)", "float"),
     ("weight_decay", r"weight decay" + _V.format(_SCI), "sci"),
     ("subsample", r"subsample" + _V.format(_NUM), "float"),
     ("hidden_layers", r"hidden layers? (?:of|with|sizes?(?: of)?)\s*(?P<v>\(?\d+(?:\s*(?:,|and|,\s*and)\s*\d+)*\)?)", "layers"),
@@ -274,6 +286,10 @@ def _number(text: str) -> float:
     return float(text)
 
 
+def _shown(value: Any) -> str:
+    return f"{value:,}" if isinstance(value, int) and value >= 10_000 else str(value)
+
+
 def _coerce(text: str, kind: str) -> Any:
     if kind == "int":
         return int(_number(text))
@@ -288,7 +304,8 @@ def _coerce(text: str, kind: str) -> Any:
 
 
 class Rules:
-    def __init__(self, sections: list[Section]) -> None:
+    def __init__(self, sections: list[Section], title: str = "") -> None:
+        self.title = title
         self.sections = sections
         self.sentences = list(sentences(sections))
         self.found: dict[str, list[Candidate]] = {}
@@ -313,7 +330,8 @@ class Rules:
             if context and not re.search(context, s.text, re.I):
                 continue
             for m in rx.finditer(s.text):
-                raw = m.groupdict().get("v") or (m.group(1) if m.groups() else m.group(0))
+                named = m.groupdict()
+                raw = named.get("v") or named.get("w") or (m.group(1) if m.groups() else m.group(0))
                 value = convert(raw) if convert else raw.strip(" ,;:.")
                 if value not in (None, "", []):
                     self.add(key, value, s)
@@ -321,12 +339,23 @@ class Rules:
     def first_sentence(self, key: str, pattern: str, where: str = "") -> None:
         """Keep the whole sentence as the value: the text is the finding."""
         rx = re.compile(pattern, re.I)
-        for s in self.sentences:
-            if where and not re.search(where, self.sections[s.section].title, re.I):
-                continue
-            if rx.search(s.text):
-                self.add(key, re.sub(r"\s*\(cid:\d+\)", "", s.text)[:400], s)
-                return
+        found = [
+            s for s in self.sentences
+            if len(s.text.split()) >= 5 and s.text[-1] in ".:;!?)" and rx.search(s.text)
+            and not (where and not re.search(where, self.sections[s.section].title, re.I))
+        ]  # fmt: skip
+        if not found:
+            return
+        # "The dominant models are based on" describes the field, not this paper.
+        field_wide = r"\b(?:dominant|existing|popular|typically|recent(?:ly)?|best performing|most competitive)\b"
+
+        def others(s: Sentence) -> bool:
+            c = Candidate(None, s.text, s.section, s.page, self.where(s.section))
+            mine = re.search(r"\b(?:we|our|us|this (?:paper|work|study))\b", s.text, re.I)
+            return self._about_others(c) or bool(re.search(field_wide, s.text, re.I) and not mine)
+
+        s = next((s for s in found if not others(s)), found[0])
+        self.add(key, re.sub(r"\s*\(cid:\d+\)", "", s.text)[:400], s)
 
     # Each group below fills one part of the specification.
 
@@ -356,12 +385,23 @@ class Rules:
                 "multi-class", "multiclass"
             ),
         )
+        # An introduction names tasks to explain why the field matters. That is no statement
+        # about the experiment.
+        own = [
+            c for c in self.found.get("task", [])
+            if re.search(r"\b(?:we|our|us|this (?:paper|work|study))\b|experiments? on", c.quote, re.I)
+            or not re.search(r"introduction|background|related|conclusion|future|discussion", c.location, re.I)
+        ]  # fmt: skip
+        if len({c.value for c in own}) == 1:
+            self.found["task"] = own
+        elif not own:
+            self.found.pop("task", None)
 
     def dataset(self) -> None:
         name = r"((?:[A-Z0-9][\w'’/.-]*)(?:\s+(?:[A-Z0-9][\w'’/.-]*|of|and|for)){0,5})"
         self.scan(
             "dataset_name",
-            rf"\b(?:on|using|use|used|from|with|called)\s+the\s+(?:public(?:ly available)?\s+|synthetic\s+)?{name}\s+(?:data ?set|corpus|benchmark)\b",
+            rf"\b(?:on|using|use|used|from|with|called)\s+the\s+(?:(?:public(?:ly available)?|synthetic|standard|popular|well-known|common|(?:\w+ly )?larger|smaller|full)\s+)?{name}\s+(?:data ?set|corpus|benchmark)\b",
             self._dataset_name,
             0,
         )
@@ -390,18 +430,28 @@ class Rules:
             "dataset_version",
             r"\b(?:version|release)\s+(v?\d+(?:\.\d+)*)\s+of\s+the\s+(?:\w+\s+){0,4}(?:data|corpus)|(?:data ?set|corpus)[^.]{0,40}?\((?:version\s+|v)(?P<v>\d+(?:\.\d+)*)\)",
         )
-        to_int = lambda t: int(_number(t))
+
+        def to_int(t: str) -> int:
+            """ "50k", "4.5 million" and "36M" are written out."""
+            m = re.fullmatch(r"([\d.,]+)\s*(k|thousand|m|million|b|billion)?", t.strip(), re.I)
+            unit = (m[2] or "").lower()[:1] if m else ""
+            return round(
+                _number(m[1] if m else t) * {"k": 1e3, "t": 1e3, "m": 1e6, "b": 1e9}.get(unit, 1)
+            )
 
         def size(t: str) -> int | None:
             n = to_int(t)
             return n if n >= 20 else None  # "8 images" is a batch, not a dataset.
 
-        unit = r"(?:samples|records|instances|examples|rows|observations|patients|images|sentences|reviews|data points|documents|participants|cases)"
+        unit = r"(?:samples|records|instances|examples|rows|observations|patients|images|sentences|reviews|data points|documents|participants|cases|(?:sentence |image )?pairs)"
+        large = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?(?:\s*(?:[kKM]\b|thousand\b|million\b))?)"
         self.scan(
             "sample_count",
-            rf"(?<!batch size )(?<!batches )(?<!batch )(?<!\d )(?<!number )(?<!samples )\b(?:contains?|consists? of|compris(?:es|ing)|includes?|has|have|with|of|total of|on|are)\s+(?:a total of\s+)?{_NUM}\s+(?:\w+\s+){{0,2}}{unit}\b",
+            rf"(?<!batch size )(?<!batches )(?<!batch )(?<!\d )(?<!number )(?<!samples )\b(?:contains?|consists? of|compris(?:es|ing)|includes?|has|have|with|of|total of|on|are)\s+(?:a total of\s+|about\s+|around\s+|approximately\s+|over\s+)?{large}\s+(?!(?:train|test|valid|dev)\w*\s)(?:[^\W\d]\w*\s+){{0,2}}{unit}\b",
             size,
+            context=r"^(?!.*\b(?:task|challenge) consists of)",
         )
+        self._train_and_test(unit, large, to_int)
         self.scan(
             "feature_count",
             # Not "ResNet-50 features", "7 spurious features" or the χ² variables of a formula.
@@ -447,9 +497,27 @@ class Rules:
             context=r"^(?!.*\b(?:representations?|vectors?|labels|classes|architectures?|cells?)\b)",
         )
 
+    def _train_and_test(self, unit: str, large: str, to_int: Callable[[str], int]) -> None:
+        """ "50k training images and 10k testing images" give the size of the dataset together."""
+        rx = re.compile(
+            rf"{large}\s+training\s+{unit}\s+and\s+{large}\s+test(?:ing)?\s+{unit}\b", re.I
+        )
+        found: dict[tuple[int, int], Sentence] = {}
+        for s in self.sentences:
+            for m in rx.finditer(s.text):
+                a, b = to_int(m[1]), to_int(m[2])
+                found.setdefault((a, b), s)
+        if len(found) == 1 and "sample_count" not in self.found:
+            (a, b), s = next(iter(found.items()))
+            self.inferred["sample_count"] = (
+                a + b,
+                f"The sum of {a:,} training and {b:,} test examples.",
+                Candidate(a + b, s.text[:600], s.section, s.page, self.where(s.section)),
+            )
+
     @staticmethod
     def _dataset_name(text: str) -> str | None:
-        text = re.sub(r"\s+(?:of|and|for)$", "", text.strip(" ."))
+        text = re.sub(r"\s+(?:of|and|for|\d+(?:\.\d+)?[KMB])$", "", text.strip(" ."))
         return None if text.lower() in {"the", "our", "this", "a", "training", "test"} else text
 
     @staticmethod
@@ -545,7 +613,7 @@ class Rules:
                 ("test_fraction", r"test(?:ing)?|held[- ]out|evaluation"),
             ):
                 m = re.search(
-                    rf"{pct}\s*(?!of (?:the |all |our )?(?:{sets})\b)(?:of (?:the )?(?:\w+\s){{0,2}})?(?:is |was |are |were )?(?:\w+\s){{0,2}}?(?:for|as|in(?:to)?|to)?\s*"
+                    rf"{pct}\s*(?!on\b)(?!of (?:the |all |our )?(?:{sets})\b)(?:of (?:the )?(?:\w+\s){{0,2}})?(?:is |was |are |were )?(?:\w+\s){{0,2}}?(?:for|as|in(?:to)?|to)?\s*"
                     rf"(?:the |a )?(?:{word})\b", t, re.I
                 ) or re.search(rf"\b(?:{word})\s*(?:set|split)?\s*(?:\(|of|:|=|contains)\s*{pct}", t, re.I)  # fmt: skip
                 if m and 0 < float(m.group(1)) < 100:
@@ -590,8 +658,9 @@ class Rules:
         )
         self.scan(
             "epochs",
-            r"(?<!patience of )(?<!patience )\b(\d+)\s+(?:training\s+)?epochs\b|epochs\s*(?:=|:)\s*(?P<v>\d+)",
-            int,
+            r"(?<!patience of )(?<!patience )\b(\d+)\s+(?:training\s+)?epochs\b|epochs\s*(?:=|:)\s*(?P<v>\d+)|"
+            r"\b(?:used|for|using)\s+(?:just\s+|only\s+)?(?P<w>one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:training\s+)?epochs?\b",
+            lambda t: _WORDS.get(t.lower()) or int(t),
         )
         self.scan(
             "early_stopping",
@@ -651,6 +720,9 @@ class Rules:
 
     def model(self) -> None:
         """The proposed model is the one tied to a first-person verb, else the most used."""
+        named = self._introduced()
+        if named:
+            self.add("model", *named)
         counts: dict[str, int] = {}
         strong: list[tuple[str, Sentence]] = []
         fallback: dict[str, Sentence] = {}
@@ -671,7 +743,9 @@ class Rules:
                 kinds = {k for k, _ in hits}
                 if len(kinds) == 1:
                     strong.append((kinds.pop(), s))
-        if strong:
+        if named:
+            pass
+        elif strong:
             for k, s in strong:
                 self.add("model", k, s)
         elif counts:
@@ -692,6 +766,23 @@ class Rules:
             "architecture",
             r"\b(?:architecture|hidden layers?|encoder|decoder|residual|convolution\w* layers?)\b",
         )
+
+    def _introduced(self) -> tuple[str, Sentence] | None:
+        """ "We propose a new architecture, the Transformer": the model with its own name."""
+        title = self.sentences[0] if self.sentences and self.title else None
+        in_title = {k for k, rx in MODELS if re.search(rf"\b(?:{rx})(?![\w-])", self.title, re.I)}
+        if title and len(in_title) == 1:
+            return in_title.pop(), Sentence(self.title, title.section, title.page)
+        for s in self.sentences[:40]:
+            if not re.search(r"\bwe (?:propose|introduce|present)\b", s.text, re.I):
+                continue
+            hits = {
+                k for k, rx in MODELS
+                if re.search(rf",\s+(?:called |named |termed )?(?:the |an? )?(?:{rx})(?![\w-])\s*[,.]", s.text, re.I)
+            }  # fmt: skip
+            if len(hits) == 1:
+                return hits.pop(), s
+        return None
 
     def hyperparameters(self) -> None:
         text = " ".join(s.text for s in self.sentences)
@@ -799,7 +890,7 @@ class Rules:
                 options = list(distinct.values())
                 same_place = len({c.quote for c in options}) == 1
                 state = S.AMBIGUOUS if same_place else S.CONFLICTING
-                listed = ", ".join(str(c.value) for c in options[:5])
+                listed = ", ".join(_shown(c.value) for c in options[:5])
                 out.append(
                     ExtractedField(
                         key, None, state,
@@ -844,7 +935,8 @@ _INJECTION = re.compile(
 
 def extract(parsed: dict[str, Any]) -> Extraction:
     sections = build_sections(parsed)
-    rules = Rules(sections)
+    title, authors, year = _front_matter(parsed)
+    rules = Rules(sections, title)
     for step in (rules.research, rules.dataset, rules.splits, rules.training, rules.model,
                  rules.hyperparameters, rules.infer):  # fmt: skip
         step()
@@ -874,7 +966,6 @@ def extract(parsed: dict[str, Any]) -> Extraction:
             "Values shown only inside figures or images are not read "
             f"(pages {', '.join(map(str, unread[:12]))})."
         )
-    title, authors, year = _front_matter(parsed)
     abstract = next(
         (clean_text(s) for s in sections if s.title.strip(" .0123456789").lower() == "abstract"), ""
     )
@@ -939,4 +1030,10 @@ def _front_matter(parsed: dict[str, Any]) -> tuple[str, list[str], int | None]:
         re.I,
     )
     year = int(stated.group(1)) if stated else None
+    if year is None:
+        # "arXiv:1512.03385v1" was submitted in December 2015.
+        number = re.search(
+            r"arXiv:(\d{2})(?:0[1-9]|1[0-2])\.\d{4,5}", parsed["pages"][0].get("margin", "")
+        )
+        year = 2000 + int(number[1]) if number else None
     return title.strip(), authors, year

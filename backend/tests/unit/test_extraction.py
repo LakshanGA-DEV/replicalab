@@ -319,6 +319,21 @@ def test_words_split_at_a_line_end_still_match_their_quote():
     ("The target is the one-hot encoded representation of one of the classes.", "encoding", None),
     ("Site type was one-hot encoded.", "encoding", "one-hot"),
     ("The network is trained and optimized with SGD at a fixed rate.", "optimizer", "SGD"),
+    ("We use a weight decay of 0.0005 and a momentum of 0.95.", "hp.momentum", 0.95),
+    ("For the small model we use a rate of P drop = 0.2 in every layer.", "hp.dropout", 0.2),
+    ("During training, we employed label smoothing of value 0.05 for all models.", "hp.label_smoothing", 0.05),
+    ("We used warmup_steps = 2500.", "hp.warmup_steps", 2500),
+    ("The encoder is composed of a stack of N = 4 identical layers.", "hp.n_layers", 4),
+    ("In this work we employ h = 6 parallel attention layers.", "hp.n_heads", 6),
+    ("The dataset consists of about 3.5 million sentence pairs.", "sample_count", 3_500_000),
+    ("The dataset consists of 40k training images and 8k testing images in 10 classes.", "sample_count", 48_000),
+    ("The network inputs are 28 28 images with the mean subtracted.", "sample_count", None),
+    ("This task consists of 900 sentences with one missing word each.", "sample_count", None),
+    ("The score is 59.2% on the development part of the set and 58.7% on the test part of the set.", "test_fraction", None),
+    ("The score is 59.2% on the development part of the set and 58.7% on the test part of the set.", "validation_fraction", None),
+    ("For the first experiments we used three training epochs with a fixed rate.", "epochs", 3),
+    ("We trained on the standard WMT 2016 English-Czech dataset in all runs.", "dataset_name", "WMT 2016 English-Czech"),
+    ("We propose a new architecture, the Transformer, and compare it with recurrent neural networks.", "model", "transformer"),
 ])  # fmt: skip
 def test_sentences_from_real_papers(tmp_path, sentence, key, expected):
     """Each negative example was read wrongly from a published paper (reworded here)."""

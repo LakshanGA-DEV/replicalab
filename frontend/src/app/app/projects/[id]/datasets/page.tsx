@@ -88,7 +88,7 @@ function Detail({ d, project, editable }: { d: D; project: string; editable: boo
         <div className="px-5"><Tabs label="Contents" value={tab} onChange={setTab} items={[{ value: "columns", label: `Columns (${columns.length})` }, { value: "rows", label: "First rows" }]} /></div>
         {tab === "rows" ? <Preview project={project} version={d.id} /> : (
           <Table label="Columns" head={["Column", "Type", { text: "Missing", right: true }, { text: "Distinct", right: true }, { text: "Mean", right: true }, { text: "Range", right: true }, "Distribution"]}>
-            {columns.map((c) => <tr key={c.name}><td className="font-medium">{c.name} {c.name === d.target ? <Tag tone="magenta">Target</Tag> : null}</td><td className="text-mist">{c.kind}</td><Num>{c.missing || "—"}</Num><Num>{c.unique}</Num><Num>{c.mean !== undefined ? compact(c.mean) : "—"}</Num><Num>{c.min !== undefined && c.max !== undefined ? `${compact(c.min)} – ${compact(c.max)}` : "—"}</Num><td>{c.histogram ? <Histogram name={c.name} counts={c.histogram.counts} edges={c.histogram.edges} /> : <span className="text-xs text-slate">{c.top?.slice(0, 3).map((t) => t.value).join(", ") ?? "—"}</span>}</td></tr>)}
+            {columns.map((c) => <tr key={c.name}><td className="font-medium">{c.name} {c.name === d.target ? <Tag tone="amber">Target</Tag> : null}</td><td className="text-mist">{c.kind}</td><Num>{c.missing || "—"}</Num><Num>{c.unique}</Num><Num>{c.mean !== undefined ? compact(c.mean) : "—"}</Num><Num>{c.min !== undefined && c.max !== undefined ? `${compact(c.min)} – ${compact(c.max)}` : "—"}</Num><td>{c.histogram ? <Histogram name={c.name} counts={c.histogram.counts} edges={c.histogram.edges} /> : <span className="text-xs text-slate">{c.top?.slice(0, 3).map((t) => t.value).join(", ") ?? "—"}</span>}</td></tr>)}
           </Table>
         )}
       </Panel>
@@ -107,7 +107,7 @@ export default function DatasetsPage() {
       const d = all.find((x) => x.id === open) ?? all[0];
       return (
         <>
-          <PageHeader title={d ? <span className="flex flex-wrap items-center gap-3">{d.name}{d.is_synthetic ? <Tag tone="orange">Synthetic</Tag> : null}</span> : "Datasets"} note={d ? `${d.rows.toLocaleString("en-US")} rows, ${d.columns} columns` : "The data the experiment runs on."}
+          <PageHeader title={d ? <span className="flex flex-wrap items-center gap-3">{d.name}{d.is_synthetic ? <Tag tone="coral">Synthetic</Tag> : null}</span> : "Datasets"} note={d ? `${d.rows.toLocaleString("en-US")} rows, ${d.columns} columns` : "The data the experiment runs on."}
             actions={<>{all.length > 1 ? <Select aria-label="Dataset version" className="!w-auto" value={d?.id} onChange={(e) => setOpen(e.target.value)}>{all.map((x) => <option key={x.id} value={x.id}>{x.name}, version {x.version}{x.target ? ` (${x.target})` : ""}</option>)}</Select> : null}{can("edit") && d ? <Button icon={Plus} onClick={() => setAdding(!adding)}>{adding ? "Close" : "Add a dataset"}</Button> : null}</>} />
           <div className="space-y-5">
             {(adding || !d) && can("edit") ? <AddDataset id={id} done={() => { setAdding(false); setOpen(""); }} /> : null}

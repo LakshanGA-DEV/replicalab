@@ -21,6 +21,7 @@ from replicalab.ingestion import tables
 # between words stays below 5.
 GUTTER = 6.0
 _SIGNS = {"±", "×", "−", "·", "∼", "≈", "≤", "≥", "→"}
+_NUMBERED = re.compile(r"(?:Table|TABLE|Tab\.)\s*[A-Z]?\.?(?:\d+|[IVX]+)")
 _FIGURE = re.compile(r"^(?:Figure|Fig\.)\s*[A-Z]?\d+", re.I)
 
 
@@ -63,14 +64,21 @@ def _attach_small(words: list[dict[str, Any]]) -> None:
 def _rows(page: Any) -> list[list[dict[str, Any]]]:
     """Words of the page, grouped into visual rows from top to bottom."""
     # LaTeX files store no spaces, only gaps, so the word gap has to scale with the type size.
-    words = page.extract_words(extra_attrs=["size", "fontname"], x_tolerance_ratio=0.15)
+    words = [
+        w for w in page.extract_words(extra_attrs=["size", "fontname", "upright"], x_tolerance_ratio=0.15)
+        # The stamp in the margin of arXiv papers would run into the sentences.
+        if w["upright"] or w["x1"] >= 0.12 * page.width
+    ]  # fmt: skip
     _attach_small(words)
     rows: list[list[dict[str, Any]]] = []
     for w in sorted(words, key=lambda w: (round(w["top"]), w["x0"])):
-        for row in reversed(rows[-3:]):
-            if abs(row[0]["bottom"] - w["bottom"]) <= 0.4 * max(w["size"], 1):
-                row.append(w)
-                break
+        # Labels of a figure in the other column can lie between two halves of one row.
+        near = [
+            (abs(row[0]["bottom"] - w["bottom"]), -i) for i, row in enumerate(rows[-9:])
+            if abs(row[0]["bottom"] - w["bottom"]) <= 0.4 * max(w["size"], 1)
+        ]  # fmt: skip
+        if near:
+            rows[-9:][-min(near)[1]].append(w)
         else:
             rows.append([w])
     # Signs come from another font, whose characters can sit on another line than the numbers.
@@ -85,6 +93,18 @@ def _rows(page: Any) -> list[list[dict[str, Any]]]:
             min(touching, key=lambda r: r[0]["top"]).extend(lone)
             rows.remove(lone)
     return [_glue(sorted(row, key=lambda w: w["x0"])) for row in rows]
+
+
+def _margin(page: Any) -> str:
+    """Text printed upwards along the left edge, where arXiv puts its number and date."""
+    side = [c for c in page.chars if not c["upright"] and c["x1"] < 0.12 * page.width]
+    side.sort(key=lambda c: -c["bottom"])
+    out, last = "", None
+    for c in side:
+        if last is not None and last - c["bottom"] > 0.2 * c["size"]:
+            out += " "
+        out, last = out + c["text"], c["top"]
+    return " ".join(out.split())[:200]
 
 
 def _glue(row: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -229,7 +249,7 @@ def read(path: Path, max_pages: int) -> dict[str, Any]:
     with pdfplumber.open(path) as pdf:
         if len(pdf.pages) > max_pages:
             raise ValueError(f"too_long:{len(pdf.pages)}")
-        pages = []
+        pages: list[dict[str, Any]] = []
         for n, page in enumerate(pdf.pages, 1):
             rows = _rows(page)
             _, two_columns = _lines(rows, float(page.width))
@@ -244,9 +264,18 @@ def read(path: Path, max_pages: int) -> dict[str, Any]:
                     "tables": found,
                     "figures": figures,
                     "images": len(page.images),
+                    "margin": _margin(page) if n == 1 else "",
                 }
             )
             page.close()
+        # A line of text can begin with "Table 3." too. The real caption also has a title.
+        titled = {m[0] for p in pages for t in p["tables"] if (m := _NUMBERED.match(t["caption"]))
+                  and len(t["caption"]) > m.end() + 3}  # fmt: skip
+        for p in pages:
+            p["tables"] = [
+                t for t in p["tables"]
+                if t["caption"].rstrip(" .:") not in titled
+            ]  # fmt: skip
         meta = {k: str(v)[:500] for k, v in (pdf.metadata or {}).items() if v}
     return {"pages": pages, "metadata": meta}
 

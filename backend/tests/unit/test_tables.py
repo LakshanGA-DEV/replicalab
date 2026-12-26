@@ -149,6 +149,122 @@ def test_metric_that_only_the_caption_names(tmp_path):
     assert len(found) == 6 and ("CNN", "STL-10", "accuracy", 0.704) in found
 
 
+def test_top1_and_top5_error_beside_each_other(tmp_path):
+    p = Page()
+    p.text(72, 100, "Table 1. Error rates (%) on the validation set.")
+    p.table(120, [90, 200, 290], [["model", "top-1 err.", "top-5 err."], ["wide-20", "24.10", "7.31"],
+                                  ["narrow-20", "-", "9.02"]])  # fmt: skip
+    p.prose(72, 200, 468, 12)
+    assert triples(p.results(tmp_path)) == {
+        ("wide-20", "", "error_rate", 0.241), ("wide-20", "", "top5_error", 0.0731),
+        ("narrow-20", "", "top5_error", 0.0902),
+    }  # fmt: skip
+
+
+def test_translation_scores_keep_their_printed_scale(tmp_path):
+    p = Page()
+    p.text(72, 100, "Table 2: The model reaches better BLEU scores at a lower cost.")
+    p.text(230, 118, "BLEU")
+    p.text(395, 118, "Cost (FLOPs)")
+    p.table(132, [90, 210, 270, 380, 440], [["Model", "EN-DE", "EN-FR", "EN-DE", "EN-FR"],
+                                            ["Old net", "24.6", "39.9", "2.3", "1.4"],
+                                            ["New net", "28.1", "41.2", "3.3", "2.3"]])  # fmt: skip
+    p.prose(72, 220, 468, 12)
+    assert triples(p.results(tmp_path)) == {
+        ("Old net", "EN-DE", "bleu", 24.6), ("Old net", "EN-FR", "bleu", 39.9),
+        ("New net", "EN-DE", "bleu", 28.1), ("New net", "EN-FR", "bleu", 41.2),
+    }  # fmt: skip
+
+
+def test_detection_scores_at_two_overlaps(tmp_path):
+    p = Page()
+    p.text(72, 100, "Table 8. Object detection on the validation set.")
+    p.table(120, [90, 200, 290], [["mAP", "@.5", "@[.5, .95]"], ["Net-16", "41.2", "21.4"], ["Net-101", "48.1", "27.3"]])  # fmt: skip
+    p.prose(72, 200, 468, 12)
+    assert triples(p.results(tmp_path)) == {
+        ("Net-16", "@.5", "map", 0.412), ("Net-16", "@[.5, .95]", "map", 0.214),
+        ("Net-101", "@.5", "map", 0.481), ("Net-101", "@[.5, .95]", "map", 0.273),
+    }  # fmt: skip
+
+
+def test_a_merged_label_stays_between_its_rules(tmp_path):
+    """The label (B) is centred beside its three rows. The rules say which rows those are."""
+    p = Page()
+    p.text(72, 100, "Table 3: Variations of the model.")
+    columns = [90, 160, 230, 300]
+    p.rule(90, 360, 110)
+    for x, t in zip(columns, ["", "h", "PPL (dev)", "BLEU (dev)"], strict=True):
+        p.text(x, 122, t)
+    p.rule(90, 360, 126)
+    rows = [(138, "base", "8", "4.92", "25.8"), (156, "", "1", "5.29", "24.9"), (180, "", "4", "5.00", "25.5"),
+            (198, "", "16", "4.91", "25.7"), (216, "", "32", "5.01", "25.4"), (240, "", "64", "5.10", "25.3")]  # fmt: skip
+    for y, *cells in rows:
+        for x, t in zip(columns, cells, strict=True):
+            p.text(x, y, t)
+    p.text(90, 168, "(A)")
+    p.text(90, 219, "(B)")
+    p.rule(90, 360, 143)
+    p.rule(90, 360, 185)
+    p.rule(90, 360, 246)
+    p.prose(72, 280, 468, 10)
+    found = {r.value: r.model for r in p.results(tmp_path) if r.metric == "bleu"}
+    assert found == {25.8: "base", 24.9: "(A) (h 1)", 25.5: "(A) (h 4)", 25.7: "(B) (h 16)",
+                     25.4: "(B) (h 32)", 25.3: "(B) (h 64)"}  # fmt: skip
+
+
+def test_only_the_error_column_holds_errors(tmp_path):
+    p = Page()
+    p.text(
+        72, 100, "Table 6. Classification error on the test set (best (mean ± std) of five runs)."
+    )
+    p.table(120, [90, 200, 270, 350], [["method", "# layers", "# params", "error (%)"],
+                                       ["Net", "20", "0.27M", "8.71"], ["Net", "110", "1.7M", "6.42 (6.60 ± 0.15)"]])  # fmt: skip
+    p.prose(72, 200, 468, 12)
+    assert triples(p.results(tmp_path)) == {
+        ("Net (layers 20, params 0.27M)", "", "error_rate", 0.0871),
+        ("Net (layers 110, params 1.7M)", "", "error_rate", 0.0642),
+    }
+
+
+def test_sizes_above_a_grid_of_numbers_name_its_columns(tmp_path):
+    p = Page()
+    p.text(72, 100, "Table 2: Accuracy (%) for different vector sizes and amounts of data.")
+    p.table(120, [90, 250, 310, 370], [["Dimensionality / Words", "24M", "49M", "98M"],
+                                       ["50", "13.4", "15.7", "18.6"], ["100", "19.4", "23.1", "27.8"]])  # fmt: skip
+    p.prose(72, 200, 468, 12)
+    found = triples(p.results(tmp_path))
+    assert len(found) == 6 and ("Dimensionality 100", "49M", "accuracy", 0.231) in found
+
+
+def test_a_heading_over_three_columns_without_a_rule(tmp_path):
+    p = Page()
+    p.text(72, 100, "Table 6: Comparison of the models.")
+    p.text(250, 118, "Accuracy [%]")
+    p.table(132, [90, 200, 265, 330], [["Model", "Semantic", "Syntactic", "Total"],
+                                       ["Old", "34.2", "64.5", "50.8"], ["New", "57.3", "68.9", "63.7"]])  # fmt: skip
+    p.prose(72, 220, 468, 12)
+    found = triples(p.results(tmp_path))
+    assert found == {(m, d, "accuracy", v) for m, d, v in (
+        ("Old", "Semantic", 0.342), ("Old", "Syntactic", 0.645), ("Old", "Total", 0.508),
+        ("New", "Semantic", 0.573), ("New", "Syntactic", 0.689), ("New", "Total", 0.637))}  # fmt: skip
+
+
+def test_the_stamp_in_the_margin_gives_the_year_and_stays_out_of_the_text(tmp_path):
+    p = Page()
+    p.c.saveState()
+    p.c.translate(30, 200)
+    p.c.rotate(90)
+    p.c.setFont("Times-Roman", 20)
+    p.c.drawString(0, 0, "arXiv:1412.01234v2 [cs.LG] 3 Mar 2016")
+    p.c.restoreState()
+    p.prose(72, 100, 468, 40)
+    parsed = p.read(tmp_path)
+    assert parsed["pages"][0]["margin"] == "arXiv:1412.01234v2 [cs.LG] 3 Mar 2016"
+    x = rules.extract(parsed)
+    assert x.year == 2014
+    assert not any("arXiv" in s.text or "v2" in s.text for s in x.sections)
+
+
 def test_a_drop_or_top5_accuracy_is_not_an_accuracy(tmp_path):
     p = Page()
     p.text(72, 100, "Table 1: Pruning results.")
@@ -242,7 +358,9 @@ def test_split_sizes(tmp_path, sentence, expected):
     ("macro F1", ("f1_macro", "")), ("F1 (macro)", ("f1_macro", "")), ("AUPRC", ("pr_auc", "")),
     ("AUROC", ("roc_auc", "")), ("Test error", ("error_rate", "")), ("R^2", ("r2", "")),
     ("RMSE ↓", ("rmse", "")), ("Acc. ↓", None), ("Accuracy gain", None), ("Recall@10", None),
-    ("Hits", None), ("Time (s)", None), ("maestro", None),
+    ("Hits", None), ("Time (s)", None), ("maestro", None), ("Top-5 error", ("top5_error", "")),
+    ("top-1 err.", ("error_rate", "")), ("Top-5 Acc.", None), ("BLEU", ("bleu", "")), ("BLEU-4", None),
+    ("PPL (dev)", ("perplexity", "(dev)")), ("mAP@.5", ("map", "@.5")), ("roadmap", None),
 ])  # fmt: skip
 def test_metric_named_by_a_heading(heading, expected):
     assert reading.metric_in(heading) == expected

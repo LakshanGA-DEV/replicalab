@@ -28,7 +28,7 @@ from replicalab.db.models import (
 from replicalab.planning.config import ProtocolDefinition
 from replicalab.services import audit, notify, papers
 from replicalab.verification import auditor, engine, stats
-from replicalab.verification.metrics import METRICS
+from replicalab.verification.metrics import METRICS, describe
 
 
 def gather(db: Session, exp: Experiment) -> engine.Evidence:
@@ -195,7 +195,7 @@ def audit_methodology(db: Session, m: Methodology) -> team.MethodologyAudit:
                 "quotes": quote_checks(db, m)}  # fmt: skip
 
     def bounds(metric: str) -> tuple[float | None, float | None] | None:
-        spec = METRICS.get(metric) or METRICS.get(f"{metric}_macro")
+        spec = describe(metric) or describe(f"{metric}_macro")
         return (spec.lower, spec.upper) if spec else None
 
     return runtime.execute(

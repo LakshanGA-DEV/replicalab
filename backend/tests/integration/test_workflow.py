@@ -102,6 +102,19 @@ def test_from_paper_to_report(lab):
     assert chain["intact"] and chain["events"] > 10
     overview = lab.ok("GET", "/overview")
     assert [s["state"] for s in overview["steps"]] == ["done"] * 5
+    stages = {s["label"]: s for s in overview["workflow"]}
+    assert list(stages) == ["Ingested", "Analysed", "Configured", "Provisioned", "Running", "Evaluating", "Completed"]  # fmt: skip
+    assert {s["state"] for s in stages.values()} == {"done"}
+    assert all(stages[k]["seconds"] is not None for k in ("Ingested", "Provisioned", "Running", "Evaluating"))  # fmt: skip
+    board = overview["board"]
+    assert board["source"] == {"label": "Uploaded PDF", "url": ""}
+    assert board["dataset"]["features"] == 10 and board["dataset"]["digest"] == data["digest"]
+    assert board["repository"]["language"] == "Python" and board["repository"]["mismatches"] == 1
+    assert {"model", "hp.n_estimators"} <= {f["key"] for f in board["specification"]["fields"]}
+    assert len(board["parts"]["tables"]) == 2 and len(board["events"]) == 5
+    named = lab.c.ok("GET", "/experiments", params={"q": done["name"][:8]})
+    assert [e["id"] for e in named["items"]] == [done["id"]]
+    assert lab.c.ok("GET", "/experiments", params={"q": "nothing like it"})["items"] == []
     curves = lab.ok("GET", f"/experiments/{exp['id']}/diagnostics", params={"run_id": run["id"]})
     assert (
         sum(map(sum, curves["confusion"])) == 400
@@ -388,6 +401,7 @@ def test_demo_project_starts_unapproved(client, work):
     work()
     overview = client.ok("GET", f"/projects/{p['id']}/overview")
     assert [s["state"] for s in overview["steps"]] == ["done", "current", "done", "todo", "todo"]
+    assert [s["state"] for s in overview["workflow"]] == ["done", "current"] + ["todo"] * 5
     assert overview["paper"]["is_synthetic"] and overview["repository"]["mismatches"] == 1
     json.dumps(overview)
 
@@ -433,3 +447,33 @@ def test_a_target_of_another_task_is_named_early_and_judged_fairly(lab):
     assert all("but the experiment is a regression" in c["reason"] for c in v["comparisons"])
     # The second check agrees. Accuracy of predicted prices would be a number, but a meaningless one.
     assert v["audit_verdict"] == "CONFIRMED", v["audit_findings"]
+
+
+def test_a_score_that_cannot_be_calculated_is_shown_but_never_a_target(lab):
+    """BLEU is read from papers. A run here saves class predictions, not translations."""
+    m = lab.ok("POST", "/methodologies", 201)
+    names = {x["key"]: x for x in lab.ok("GET", "/metrics")}
+    assert names["bleu"]["computable"] is False and names["accuracy"]["computable"] is True
+    m = lab.ok(
+        "POST", "/methodologies/revise", 201,
+        json={"base_id": m["id"], "results": [
+            {"metric": "bleu", "value": 28.4, "is_primary": True}, {"metric": "accuracy", "value": 0.9, "is_primary": True}]},
+    )  # fmt: skip
+    assert {r["metric"]: r["value"] for r in m["results"]} == {"bleu": 28.4, "accuracy": 0.9}
+    suggestion = lab.ok("GET", "/protocols/suggestion")
+    assert [t["metric"] for t in suggestion["metrics"]] == ["accuracy"]
+    assert suggestion["skipped"][0]["metric"] == "bleu"
+    assert "cannot be calculated" in suggestion["skipped"][0]["reason"]
+
+
+def test_time_in_a_stage_counts_only_finished_parts():
+    from datetime import datetime, timedelta
+
+    from replicalab.services.board import seconds_in
+
+    start = datetime(2026, 1, 1)
+    moves = [(s, start + timedelta(seconds=t)) for s, t in (("QUEUED", 0), ("RUNNING", 2), ("QUEUED", 5), ("RUNNING", 6))]  # fmt: skip
+    assert seconds_in(moves, {"RUNNING"}) == 3
+    assert seconds_in(moves, {"QUEUED"}) == 3
+    assert seconds_in(moves, {"EVALUATING"}) is None
+    assert seconds_in([], {"RUNNING"}) is None

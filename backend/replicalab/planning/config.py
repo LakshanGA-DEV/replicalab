@@ -137,9 +137,34 @@ class ModelConfig(Strict):
         return self
 
 
+# Networks of the PyTorch template, in the words of the interface.
+NETWORKS = {
+    "mlp": "Fully connected network",
+    "plain": "Deep network without shortcuts",
+    "resnet": "Residual network",
+    "transformer": "Attention network",
+}
+# How a paper's settings are called in the training configuration.
+TRAINING_NAMES = {
+    "n_layers": "blocks", "hidden_size": "width", "n_heads": "heads",
+    "feedforward_size": "feedforward",
+}  # fmt: skip
+
+
 class TrainingConfig(Strict):
     """Used by the PyTorch template."""
 
+    architecture: Literal["mlp", "plain", "resnet", "transformer"] = "mlp"
+    blocks: int = Field(default=3, ge=1, le=64)
+    width: int = Field(default=64, ge=2, le=2048)
+    feedforward: int = Field(default=128, ge=2, le=8192)
+    heads: int = Field(default=4, ge=1, le=64)
+    momentum: float = Field(default=0.0, ge=0, lt=1)
+    beta1: float = Field(default=0.9, ge=0, lt=1)
+    beta2: float = Field(default=0.999, ge=0, lt=1)
+    label_smoothing: float = Field(default=0.0, ge=0, lt=1)
+    schedule: Literal["constant", "step", "cosine", "warmup"] = "constant"
+    warmup_steps: int = Field(default=0, ge=0, le=1_000_000)
     epochs: int = Field(default=20, ge=1, le=5000)
     batch_size: int = Field(default=32, ge=1, le=100_000)
     learning_rate: float = Field(default=1e-3, gt=0, le=10)
@@ -155,6 +180,14 @@ class TrainingConfig(Strict):
         if any(not 1 <= v <= 4096 for v in value):
             raise ValueError("Layer sizes must be between 1 and 4096.")
         return value
+
+    @model_validator(mode="after")
+    def _fits(self) -> TrainingConfig:
+        if self.architecture == "transformer" and self.width % self.heads:
+            raise ValueError("The width of an attention network must be a multiple of its heads.")
+        if self.schedule == "warmup" and not self.warmup_steps:
+            raise ValueError("A warm-up needs at least one warm-up step.")
+        return self
 
 
 class ExperimentConfig(Strict):

@@ -220,6 +220,31 @@ def test_same_seed_same_predictions(run):
     assert (a.out / "predictions.csv").read_bytes() == (b.out / "predictions.csv").read_bytes()
 
 
+@pytest.mark.parametrize("training", [
+    {"architecture": "resnet", "optimizer": "sgd", "momentum": 0.9, "learning_rate": 0.1, "schedule": "step", "batch_size": 33},
+    {"architecture": "plain", "schedule": "cosine"},
+    {"architecture": "transformer", "width": 16, "heads": 2, "blocks": 2, "feedforward": 32, "label_smoothing": 0.1,
+     "dropout": 0.1, "schedule": "warmup", "warmup_steps": 20, "beta2": 0.98},
+])  # fmt: skip
+def test_deep_networks_learn_and_repeat(run, training):
+    ok, why = DockerSandbox("tests").probe(get_settings().torch_runner_image)
+    if not ok:
+        pytest.skip(why)
+    from replicalab.demo import fixture
+
+    cfg = ExperimentConfig(framework="pytorch", target="failure", positive_label="1",
+                           preprocessing={"missing": "median", "scaling": "standard"},
+                           split={"test_fraction": 0.2, "stratified": True}, training=training | {"epochs": 12}).model_dump()  # fmt: skip
+    a, b = (run("", config=cfg, data=fixture.csv().decode(), image=get_settings().torch_runner_image,
+                limits={"memory_mb": 2048, "timeout_seconds": 120}) for _ in range(2))  # fmt: skip
+    assert a.reason == "ok", a.stderr
+    metrics = json.loads((a.out / "metrics.json").read_text())["metrics"]
+    assert metrics["accuracy"] > 0.8
+    loss = [p["value"] for p in outputs.curves((a.out / "curves.csv").read_bytes())]
+    assert loss[-1] < loss[0]
+    assert (a.out / "predictions.csv").read_bytes() == (b.out / "predictions.csv").read_bytes()
+
+
 def test_pytorch_template(run):
     ok, why = DockerSandbox("tests").probe(get_settings().torch_runner_image)
     if not ok:

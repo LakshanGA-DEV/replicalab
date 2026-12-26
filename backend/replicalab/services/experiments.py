@@ -30,7 +30,7 @@ from replicalab.db.models import (
 from replicalab.planning import planner
 from replicalab.planning.config import ExperimentConfig, Limits, ProtocolDefinition
 from replicalab.services import artifacts, audit, jobs, papers, usage
-from replicalab.verification.metrics import METRICS
+from replicalab.verification.metrics import METRICS, describe
 
 WORKER_TIMEOUT = timedelta(seconds=30)
 
@@ -267,7 +267,12 @@ def suggest_protocol(db: Session, project: Project) -> dict[str, Any]:
             continue
         spec = METRICS.get(r.metric)
         if spec is None:
-            skipped.append({"metric": r.metric, "reason": r.ambiguity})
+            known = describe(r.metric)
+            reason = (
+                f"{known.name} is read from the paper, but it cannot be calculated from the "
+                "predictions of a run here." if known else r.ambiguity
+            )  # fmt: skip
+            skipped.append({"metric": r.metric, "reason": reason})
             continue
         step = 0.02 if spec.is_fraction or spec.unit == "coefficient" else 0.05
         targets.append(

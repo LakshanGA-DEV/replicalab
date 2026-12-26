@@ -1,4 +1,4 @@
-import { ArrowRight, GitBranch } from "lucide-react";
+import { ArrowRight, BookOpen, BoxSelect, ClipboardCheck, Database, GitBranch, Layers, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { PaperToExperiment } from "@/components/landing-visual";
 import { Logo } from "@/components/logo";
@@ -9,12 +9,12 @@ import { difference, percent } from "@/lib/format";
 const REPOSITORY = "https://github.com/LakshanGA-DEV/replicalab";
 
 const steps = [
-  ["Read the paper", "Upload a PDF or give a DOI or arXiv link. Every value is stored with the sentence and page it came from.", "orange"],
-  ["Check the methodology", "Missing, inferred and contradictory details are marked as such. You correct them, and every version is kept.", "magenta"],
-  ["Attach data and code", "Datasets are checked for leakage. Repositories are pinned to one commit and compared with the paper line by line.", "blue"],
-  ["Fix the criteria", "You choose metrics and tolerances. The protocol is locked before the first run starts.", "magenta"],
-  ["Run in a sandbox", "Approved experiments run in containers without network access, once for every seed.", "blue"],
-  ["Compare and audit", "Metrics are recomputed from saved predictions. A second check starts again from the files.", "violet"],
+  ["Read the paper", "Upload a PDF or give a DOI or arXiv link. Every value is stored with the sentence and page it came from.", BookOpen, "coral"],
+  ["Check the methodology", "Missing, inferred and contradictory details are marked as such. You correct them, and every version is kept.", Layers, "amber"],
+  ["Attach data and code", "Datasets are checked for leakage. Repositories are pinned to one commit and compared with the paper line by line.", Database, "teal"],
+  ["Fix the criteria", "You choose metrics and tolerances. The protocol is locked before the first run starts.", LockKeyhole, "amber"],
+  ["Run in a sandbox", "Approved experiments run in containers without network access, once for every seed.", BoxSelect, "teal"],
+  ["Compare and audit", "Metrics are recomputed from saved predictions. A second check starts again from the files.", ClipboardCheck, "coral"],
 ] as const;
 
 const outcomes = [
@@ -25,13 +25,14 @@ const outcomes = [
   ["INCONCLUSIVE", "The evidence does not support a conclusion either way."],
 ] as const;
 
-const color = { orange: "bg-orange", magenta: "bg-magenta", blue: "bg-blue", violet: "bg-violet" };
+const color = { coral: "border-coral/50 bg-coral/10 text-coral", amber: "border-amber/50 bg-amber/10 text-amber", teal: "border-teal/50 bg-teal/10 text-teal" };
 
 export default function Landing() {
   return (
-    <div className="mx-auto max-w-6xl px-5 sm:px-8">
+    <div className="mx-auto max-w-6xl px-5 sm:px-8 lg:py-6">
+      <div aria-hidden className="frame" />
       <header className="flex h-16 items-center justify-between gap-4">
-        <Logo />
+        <Logo line size={34} />
         <nav aria-label="Main" className="flex items-center gap-1 sm:gap-2">
           <LinkButton href="/login" tone="ghost" small>Sign in</LinkButton>
           <LinkButton href="/register" tone="primary" small>Create account</LinkButton>
@@ -53,10 +54,10 @@ export default function Landing() {
 
         <section aria-labelledby="how" className="py-20">
           <h2 id="how" className="text-3xl font-semibold tracking-tight">From a PDF to a decision you can defend</h2>
-          <ol className="mt-8 grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
-            {steps.map(([title, text, tone], i) => (
-              <li key={title} className="border-t border-line-strong py-6">
-                <span className="mb-3 flex items-center gap-2 font-mono text-xs text-slate"><span className={`h-2 w-6 rounded-full ${color[tone]}`} aria-hidden />Step {i + 1}</span>
+          <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {steps.map(([title, text, Icon, tone], i) => (
+              <li key={title} className="panel p-5">
+                <span className="mb-3.5 flex items-center gap-3 text-xs text-slate"><span className={`grid size-9 place-items-center rounded-lg border ${color[tone]}`}><Icon size={18} aria-hidden /></span>Step {i + 1}</span>
                 <h3 className="text-lg font-semibold">{title}</h3>
                 <p className="mt-1.5 text-mist">{text}</p>
               </li>
@@ -64,7 +65,7 @@ export default function Landing() {
           </ol>
         </section>
 
-        <section id="example" aria-labelledby="ex" className="panel scroll-mt-6 grid gap-8 p-6 sm:p-9 lg:grid-cols-[1fr_1.15fr]">
+        <section id="example" aria-labelledby="ex" className="panel warm scroll-mt-6 grid gap-8 p-6 sm:p-9 lg:grid-cols-[1fr_1.15fr]">
           <div>
             <h2 id="ex" className="text-2xl font-semibold tracking-tight">A complete example</h2>
             <p className="mt-3 text-mist">
@@ -74,17 +75,17 @@ export default function Landing() {
             <p className="mt-3 text-mist">The paper and data are artificial. The runs and the numbers are real, and you can repeat them in your own account.</p>
             <div className="mt-5"><Status state="REPRODUCED" /></div>
           </div>
-          <div tabIndex={0} role="region" aria-label="Example results" className="plot overflow-x-auto p-5">
+          <div tabIndex={0} role="region" aria-label="Example results" className="plot tile overflow-x-auto p-5">
             <table className="tnum w-full text-sm">
               <caption className="pb-3 text-left font-semibold">Published and reproduced results</caption>
-              <thead><tr className="text-left text-xs text-[#5b5672]"><th className="py-1.5 font-medium">Metric</th><th className="text-right font-medium">Published</th><th className="text-right font-medium">Reproduced</th><th className="text-right font-medium">Difference</th></tr></thead>
+              <thead><tr className="text-left text-xs text-mist"><th className="py-1.5 font-medium">Metric</th><th className="text-right font-medium">Published</th><th className="text-right font-medium">Reproduced</th><th className="text-right font-medium">Difference</th></tr></thead>
               <tbody>
                 {EXAMPLE.metrics.map((m) => (
-                  <tr key={m.label} className="border-t border-[#e3dff0]"><td className="py-2.5">{m.label}</td><td className="text-right text-[#a93a0a]">{percent(m.published)}</td><td className="text-right text-[#0b69a8]">{percent(m.reproduced)}</td><td className="text-right">{difference(m.reproduced - m.published, true)}</td></tr>
+                  <tr key={m.label} className="border-t border-line"><td className="py-2.5">{m.label}</td><td className="text-right text-coral">{percent(m.published)}</td><td className="text-right text-teal">{percent(m.reproduced)}</td><td className="text-right">{difference(m.reproduced - m.published, true)}</td></tr>
                 ))}
               </tbody>
             </table>
-            <p className="mt-3 text-xs text-[#5b5672]">pp: percentage points. Mean of {EXAMPLE.runs} runs. Tolerance ±2 pp.</p>
+            <p className="mt-3 text-xs text-mist">pp: percentage points. Mean of {EXAMPLE.runs} runs. Tolerance ±2 pp.</p>
           </div>
         </section>
 

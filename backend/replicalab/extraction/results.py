@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from replicalab.verification.metrics import METRICS
+from replicalab.verification.metrics import describe
 
 if TYPE_CHECKING:
     from replicalab.extraction.rules import ExtractedResult, Rules, Section
@@ -24,6 +24,10 @@ _F1 = r"F-?_?1(?:[- ]?(?:scores?|measure))?"
 _CURVE = r"(?:the )?(?:curve|AUC)?"
 METRIC_NAMES: list[tuple[str, str]] = [
     ("balanced_accuracy", r"balanced[- ]acc(?:uracy)?\.?|bAcc|BACC"),
+    ("top5_error", r"top-?\s?5[- ](?:(?:classification|test|val(?:idation)?) )?err(?:or)?s?(?:[- ]rates?)?\.?"),
+    ("map", r"mAP(?:\s?@\s?(?:\[[^\]]*\]|[\d.:]+))?|mean average precision"),
+    ("bleu", r"BLEU(?![-\s]?\d)(?:[- ]scores?)?"),
+    ("perplexity", r"PPL|perplexit(?:y|ies)"),
     ("error_rate", r"(?:test|classification|misclassification|top-1|top1)[- ]err(?:or)?s?(?:[- ]rates?)?\.?|error[- ]rates?|misclassification rate"),
     ("accuracy", r"(?:(?:test|classification|top-1|top1|overall|average|mean|avg\.?) )*acc(?:uracy|uracies|s)?\.?(?![a-z])"),
     *[
@@ -52,16 +56,27 @@ _NOT_THE_LEVEL = re.compile(
 )
 _OTHER_QUANTITY = re.compile(
     r"top-?\s?5|@|\b(?:times?|sec(?:onds)?|hours?|ms|minutes?|params?|parameters|flops?|macs?|memory|size|epochs?|iterations?|steps?|"
-    r"speed|speed-?up|cost|rank|hits|mrr|bleu\S*|rouge\S*|rg-\w+|m?iou|dice|ndcg|map|psnr|ssim|fid|perc(?:entile)?|perplexity|"
+    r"speed|speed-?up|cost|rank|hits|mrr|bleu-?\d|rouge\S*|rg-\w+|m?iou|dice|ndcg|psnr|ssim|fid|perc(?:entile)?|"
     r"p-?values?|views?|layers?|depth|dim(?:ensions?)?|prevalence|(?:test|testing|train|training|val|validation) loss|loss$|ratio|#\w*|num(?:ber)?|count|samples|year|specificity|ece|brier|kappa|"
     r"rounds?|bits?|sparsity|budget|coverage|fairness|parity|regret|reward)\b|^#|\(s\)|\(ms\)|\(h\)|^[^\W\d_]$|^[α-ωΑ-Ω]\b",
     re.I,
 )
+_RESULT_HEADING = (
+    r"(?:(?:test|classification)\s+)?(?:err(?:or)?s?\.?|scores?|results?)\s*(?:[(\[]\s*%\s*[)\]])?"
+)
+_TEST_SET = re.compile(r"\btest set\b|\bbenchmark\b|\bdata ?set\b", re.I)
 _N = r"[-+−–]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d*\.?\d+)"
 _CELL = re.compile(
     rf"^[*†‡∗•\s]*(?P<v>{_N})\s*(?P<p>%)?\s*(?:(?:±|\+/-|\\pm)\s*(?P<s>{_N})\s*%?)?"
+    # "6.43 (6.61 ± 0.16)" is the best run with the mean of all runs. The best run is the value.
+    rf"\s*(?:\(\s*{_N}\s*%?\s*±\s*{_N}\s*%?\s*\))?"
     rf"\s*(?:[(\[]\s*(?:±\s*)?(?P<a>{_N})\s*%?(?:\s*(?:[-–−,;]|to)\s*(?P<b>{_N})\s*%?)?\s*[)\]])?\s*(?P<q>%)?[*†‡∗•\s]*$"
 )  # fmt: skip
+
+# "100K", "2.3M" and "3.3 · 10^18" are sizes. They describe a row but are not its name.
+_SIZE = re.compile(
+    r"[~≈]?\s*[\d.,]+\s*(?:[kKMBG]|(?:[·×x*]\s*[\d.,]+\s*(?:\^\s*[-−]?\d+)?))(?:\s+[\d.,]+\s*[·×x*]\s*[\d.,^ ]+)?"
+)
 
 
 @dataclass
@@ -95,9 +110,12 @@ def metric_in(text: str) -> tuple[str, str] | None:
     last = max(hits, key=lambda h: (h[3].end(), -h[1]))
     key, m = last[2], last[3]
     rest = text[: m.start()] + " " + text[m.end() :]
-    if _NOT_THE_LEVEL.search(rest) or re.search(r"top-?\s?5|@\s?\d", text, re.I):
+    if _NOT_THE_LEVEL.search(rest) or re.search(r"top-?\s?5|@\s?\d", rest, re.I):
         return None
-    better = METRICS[key].direction if key in METRICS else "higher"
+    if key == "map" and "@" in m.group(0):
+        rest += " " + m.group(0)[m.group(0).index("@") :]  # The overlap is part of the definition.
+    spec = describe(key)
+    better = spec.direction if spec else "higher"
     if ("↓" in rest and better == "higher") or ("↑" in rest and better == "lower"):
         return None  # "Acc. ↓" is a drop in accuracy, not an accuracy.
     rest = re.sub(r"[↑↓]|\(\s*(?:%|in %)?\s*\)|(?<!\d)%|\[\s*%?\s*\]", " ", rest)
@@ -127,7 +145,7 @@ def _caption_metrics(title: str) -> tuple[str | None, str | None]:
             bracket = k
     kinds = {k for _, _, k in spans} - {bracket}
     # With "ROUGE-L F1" or "Hits@10 and MRR" in the caption the columns have different metrics.
-    unclear = re.search(r"\b(?:rouge|bleu|hits|mrr|iou|top-?1/5|loss and|loss \()\b", text, re.I)
+    unclear = re.search(r"\b(?:rouge|hits|mrr|iou|top-?1/5|loss and|loss \()\b", text, re.I)
     if len(kinds) != 1 or unclear:
         return None, bracket
     return kinds.pop(), bracket
@@ -137,7 +155,7 @@ def to_scale(
     metric: str, value: float, percent: bool, siblings: Iterable[float] = ()
 ) -> tuple[float, bool]:
     """Bring a bounded metric to 0..1. Returns the value and whether it was a percentage."""
-    spec = METRICS.get(metric) or METRICS.get(f"{metric}_binary")
+    spec = describe(metric) or describe(f"{metric}_binary")
     if spec is None or not spec.is_fraction:
         return value, False
     if percent or abs(value) > 1 or any(abs(v) > 1 for v in siblings):
@@ -146,7 +164,7 @@ def to_scale(
 
 
 def _possible(metric: str, value: float) -> bool:
-    spec = METRICS.get(metric) or METRICS.get(f"{metric}_binary")
+    spec = describe(metric) or describe(f"{metric}_binary")
     if spec is None:
         return False
     return (spec.lower is None or value >= spec.lower) and (
@@ -164,8 +182,16 @@ def spread_kind(text: str) -> str:
     return "unspecified"
 
 
+def _short(heading: str, first: str) -> str:
+    """The name of a setting. A heading that was only spread from the first column says nothing."""
+    if heading == first:
+        return ""
+    return heading if len(heading) <= 8 else heading.rsplit(maxsplit=1)[-1]
+
+
 def _clean(text: str) -> str:
-    return " ".join(re.sub(r"\(cid:\d+\)|[∗†‡]", " ", text).split())[:200]
+    text = " ".join(re.sub(r"\(cid:\d+\)|[∗†‡]", " ", text).split())
+    return re.sub(r"^\(\s*([^()]*?)\s*\)$", r"\1", text)[:200]
 
 
 def _whole(s: Section) -> tuple[list[str], list[list[str]]]:
@@ -195,7 +221,7 @@ def _whole(s: Section) -> tuple[list[str], list[list[str]]]:
             grid[0][j]
             and filled
             and len(filled) < 0.8 * len(grid)
-            and not any(map(_CELL.match, filled))
+            and not any(_CELL.match(c) or _SIZE.fullmatch(c) for c in filled)
         ):
             for above, row in zip(grid, grid[1:], strict=False):
                 row[j] = row[j] or above[j]
@@ -227,6 +253,25 @@ def _read_table(rules: Rules, index: int, s: Section) -> list[_Cell]:
         if j not in columns and short and (short[1] or "") in beside_f1:
             columns[j] = ({"P": "precision", "R": "recall"}[short[2]], short[1] or "")
     by_caption, in_brackets = _caption_metrics(s.title)
+    # "mAP | @.5 | @[.5, .95]": the corner names the metric of all columns.
+    corner = next(
+        (f for j in range(width) if j not in numeric and header[j] and (f := metric_in(header[j]))), None
+    )  # fmt: skip
+    if corner and not columns and not by_caption:
+        by_caption = corner[0]
+    if by_caption and not columns:
+        # "method | # layers | error (%)": only the column that says so holds the results.
+        named = [j for j in numeric if re.fullmatch(_RESULT_HEADING, header[j].strip(), re.I)]
+        columns = dict.fromkeys(named, (by_caption, ""))
+    elif by_caption and {key for key, _ in columns.values()} == {by_caption}:
+        # A further test set whose heading does not repeat the metric of the caption.
+        for j in numeric:
+            if (
+                j not in columns
+                and _TEST_SET.search(header[j])
+                and not _OTHER_QUANTITY.search(header[j])
+            ):
+                columns[j] = (by_caption, header[j])
     first = min(columns, default=numeric[0] if numeric else 0)
     out: list[_Cell] = []
     printed = s.rows[-len(rows) :]
@@ -241,24 +286,30 @@ def _read_table(rules: Rules, index: int, s: Section) -> list[_Cell]:
             t if re.search(r"\w", t) else f"{header[j]} {t}".strip()  # "With recovery ✓"
             for j, t in labels
             if not (in_row and j == in_row[0])
+            and not (_SIZE.fullmatch(t) and len(labels) > 1)
             and (re.search(r"\w", t) or (header[j] and t in {"✓", "✗", "✔", "✘", "√", "×"}))
         ]
         if in_row and in_row[1][1]:
             parts.append(in_row[1][1])
         if index_column >= 0 and row[index_column]:
             parts.append(
-                f"{(header[index_column].split() or [''])[-1]} {row[index_column]}".strip()
+                f"{(header[index_column].split(' / ')[0].split() or [''])[-1]} {row[index_column]}".strip()
             )
         settings = ", ".join(
-            f"{(header[j].split() or [''])[-1]} {row[j]}".strip()
-            for j in range(first) if j != index_column and _CELL.match(row[j])
+            f"{_short(header[j], header[labels[0][0]] if labels else '')} {row[j]}".strip(" #")
+            for j in range(first)
+            if j != index_column and (_CELL.match(row[j]) or _SIZE.fullmatch(row[j]))
         )  # fmt: skip
         leading = re.sub(r"\([^)]*\)", "", labels[0][1]) if labels else ""
+        if re.match(r"\d+[- ]", leading):
+            leading = ""  # "34 layers" is the name of a model, "layers" would be a quantity.
         for j in numeric:
             m = _CELL.match(row[j])
             if not m:
                 continue
             other = bool(_OTHER_QUANTITY.search(re.sub(r"\([^)]*\d[^)]*\)", "", header[j])))
+            if by_caption == "map" and re.match(r"\S.*@\s?[\[.\d]|^@", header[j]):
+                other = False
             bracket = None
             if j in columns:
                 metric, column = columns[j]

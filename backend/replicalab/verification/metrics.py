@@ -36,6 +36,7 @@ class MetricSpec:
     needs: str  # "labels" or "scores"
     lower: float | None = 0.0
     upper: float | None = 1.0
+    computable: bool = True  # False for metrics that can only be read from a paper.
 
     @property
     def is_fraction(self) -> bool:
@@ -145,6 +146,16 @@ def log_loss(y: Array, scores: Array, classes: list[Any], _positive: Any = None)
     return float(-np.mean(np.log(np.clip(p, eps, 1 - eps))))
 
 
+def top5_error(y: Array, scores: Array, classes: list[Any], _positive: Any = None) -> float:
+    if len(classes) <= 5:
+        raise MetricUndefined("With five classes or fewer the top-5 error is always zero.")
+    col = np.array([classes.index(v) for v in y.tolist()])
+    own = scores[np.arange(len(y)), col][:, None]
+    # Of equal scores the class with the lower index comes first, so ties cannot flatter the model.
+    before = (scores > own) | ((scores == own) & (np.arange(len(classes)) < col[:, None]))
+    return float(np.mean(before.sum(axis=1) >= 5))
+
+
 def mcc(y: Array, p: Array) -> float:
     _, m = _confusion(y, p)
     n, c = m.sum(), np.trace(m)
@@ -192,6 +203,8 @@ _specs = [
     _c("accuracy", "Accuracy", "Share of predictions that are correct.", "correct / n"),
     _c("error_rate", "Error rate", "Share of predictions that are wrong.", "wrong / n",
        direction="lower"),
+    _c("top5_error", "Top-5 error", "Share of examples whose class is not among the five most probable ones.",
+       "1 - (true class in top 5) / n", needs="scores", direction="lower"),
     _c("balanced_accuracy", "Balanced accuracy", "Mean recall over classes.", "mean(recall_c)",
        "unweighted mean over classes"),
     *(
@@ -221,6 +234,28 @@ _specs = [
 ]  # fmt: skip
 METRICS: dict[str, MetricSpec] = {s.key: s for s in _specs}
 
+# Metrics that papers report and the platform reads, but cannot calculate from saved predictions.
+# They are shown with their real name instead of being left out. A plan says why they are skipped.
+PUBLISHED_ONLY: dict[str, MetricSpec] = {
+    s.key: s for s in (
+        MetricSpec("bleu", "BLEU", "Overlap of a translation with reference translations.",
+                   "BP exp(sum(w_n log p_n)) x 100", "higher", "points", "whole corpus", "translation", "text",
+                   upper=100.0, computable=False),
+        MetricSpec("perplexity", "Perplexity", "How surprised a language model is by the next token.",
+                   "exp(mean negative log-likelihood per token)", "lower", "tokens", "all tokens",
+                   "language modelling", "text", lower=1.0, upper=None, computable=False),
+        MetricSpec("map", "mAP", "Mean over classes of the average precision of detected boxes.",
+                   "mean(AP_c) at the stated IoU", "higher", "fraction", "mean over classes", "detection", "boxes",
+                   computable=False),
+    )
+}  # fmt: skip
+
+
+def describe(metric: str) -> MetricSpec | None:
+    """The definition of any metric the platform can name."""
+    return METRICS.get(metric) or PUBLISHED_ONLY.get(metric)
+
+
 # Names a paper may use without saying which averaging it means.
 UNSPECIFIED = {"precision", "recall", "f1"}
 
@@ -240,7 +275,7 @@ def comparable(published: str, reproduced: str) -> tuple[bool, str]:
             f"The paper reports {published} without stating the averaging. Confirm in the "
             f"methodology that it means {avg} before comparing."
         )
-    a, b = METRICS.get(published), METRICS.get(reproduced)
+    a, b = describe(published), describe(reproduced)
     return False, (
         f"{a.name if a else published} and {b.name if b else reproduced} are different metrics."
     )
@@ -277,7 +312,8 @@ def compute(
         unknown = set(y_true.tolist()) - set(classes)
         if unknown:
             raise MetricUndefined("The evaluation split has classes the model never saw.")
-        fn = {"roc_auc": roc_auc, "pr_auc": average_precision, "log_loss": log_loss}[metric]
+        fn = {"roc_auc": roc_auc, "pr_auc": average_precision, "log_loss": log_loss,
+              "top5_error": top5_error}[metric]  # fmt: skip
         value = fn(y_true, scores, classes, positive)
     elif metric in {"accuracy", "error_rate", "balanced_accuracy", "mcc"}:
         value = {

@@ -18,7 +18,7 @@ export function ProtocolFacts({ p, project }: { p: S<"ProtocolOut">; project: st
   return (
     <>
       {p.results_seen ? <div className="mb-4"><Notice>These criteria were written after results of this project were known. The report says so.</Notice></div> : null}
-      <div className="-mx-5"><Table label={`Criteria of protocol version ${p.version}`} head={["Metric", { text: "Published", right: true }, "Allowed difference", "Role"]}>{d.metrics.map((t) => <tr key={t.metric}><td className="font-medium">{names.name(t.metric)}</td><Num className="text-orange">{metric(t.published_value, names.isFraction(t.metric))}</Num><td>{allowed(t)}</td><td>{t.required ? "Required" : <span className="text-slate">Optional</span>}</td></tr>)}</Table></div>
+      <div className="-mx-5"><Table label={`Criteria of protocol version ${p.version}`} head={["Metric", { text: "Published", right: true }, "Allowed difference", "Role"]}>{d.metrics.map((t) => <tr key={t.metric}><td className="font-medium">{names.name(t.metric)}</td><Num className="text-coral">{metric(t.published_value, names.isFraction(t.metric))}</Num><td>{allowed(t)}</td><td>{t.required ? "Required" : <span className="text-slate">Optional</span>}</td></tr>)}</Table></div>
       <div className="mt-3"><Facts items={[["Runs needed", d.required_runs], ["Method must match in", conditions.filter(([k]) => d.conditions.includes(k)).map(([, l]) => l.replace("Same ", "")).join(", ") || "nothing"], ["Confidence level", percent(d.confidence_level, 1)], ["Equivalence test", d.equivalence_required ? "Required" : "Reported only"], ["Correction for several tests", words(d.correction)], ["SHA-256", <Digest key="d" value={p.digest} />]]} /></div>
       {d.notes ? <p className="mt-3 text-mist">{d.notes}</p> : null}
     </>
@@ -41,7 +41,7 @@ function Editor({ project, start, parent, runs, done, close }: { project: string
         {d.metrics.length ? (
           <ul className="space-y-4">{d.metrics.map((t, i) => (
             <li key={t.metric} className="grid items-end gap-3 border-b border-line pb-4 sm:grid-cols-[1.2fr_1fr_1.3fr_auto]">
-              <div><p className="font-semibold">{names.name(t.metric)}</p><p className="text-[0.8125rem] text-orange">Published {metric(t.published_value, names.isFraction(t.metric))}</p></div>
+              <div><p className="font-semibold">{names.name(t.metric)}</p><p className="text-[0.8125rem] text-coral">Published {metric(t.published_value, names.isFraction(t.metric))}</p></div>
               <Field label={t.tolerance_kind === "relative" ? "Tolerance (% of the value)" : names.isFraction(t.metric) ? "Tolerance (points)" : "Tolerance"}>{(p) => <Input {...p} type="number" min={0} step="any" value={String(shown(t))} onChange={(e) => { const n = Number(e.target.value); patch(i, { tolerance: t.tolerance_kind === "relative" || names.isFraction(t.metric) ? n / 100 : n }); }} />}</Field>
               <Field label="Passes when">{(p) => <Select {...p} value={t.mode} onChange={(e) => patch(i, { mode: e.target.value as "two_sided" })}><option value="two_sided">Close to the published value</option><option value="non_inferior">Not worse than published</option></Select>}</Field>
               <span className="pb-2.5"><Checkbox label="Required" checked={t.required} onChange={(e) => patch(i, { required: e.target.checked })} /></span>

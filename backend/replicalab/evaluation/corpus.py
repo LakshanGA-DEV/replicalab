@@ -14,7 +14,8 @@ from typing import Any
 
 from replicalab.demo.pdf_builder import PaperSpec, TableSpec
 
-VERSION = "synthetic-corpus-1"
+# Version 2 names residual networks and momentum, which the extractor could not tell before.
+VERSION = "synthetic-corpus-2"
 NOTE = "SYNTHETIC BENCHMARK DOCUMENT. Not a real publication."
 
 
@@ -147,7 +148,7 @@ DOCUMENTS: list[Document] = [
          ("2 Model and Training", ["We fine-tune a ResNet-18 with SGD, momentum 0.9, an initial learning rate of 0.01 and batches of 32 images. Training stops after 30 epochs. "
                                    "Source code is available at https://github.com/example-lab/crack-count."]),
          ("3 Results and Discussion", ["On the test images the model attains an accuracy of 95.6% and an AUC of 0.981."])],
-        {"dataset_name": "Bridge Cracks", "sample_count": 4032, "model": "cnn", "optimizer": "SGD", "learning_rate": 0.01, "batch_size": 32, "epochs": 30,
+        {"dataset_name": "Bridge Cracks", "sample_count": 4032, "model": "resnet", "optimizer": "SGD", "learning_rate": 0.01, "batch_size": 32, "epochs": 30, "hp.momentum": 0.9,
          "code_url": "https://github.com/example-lab/crack-count"},
         {"accuracy": 0.956, "roc_auc": 0.981},
     ),

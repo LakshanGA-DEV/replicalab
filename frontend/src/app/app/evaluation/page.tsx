@@ -2,6 +2,7 @@
 
 import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
+import { PairKey, Pairs } from "@/components/board";
 import { Bars } from "@/components/charts";
 import { cx, Empty, Facts, Load, Notice, Num, PageHeader, Panel, Select, Status, Table } from "@/components/ui";
 import type { S } from "@/lib/api";
@@ -30,19 +31,22 @@ function ExtractionResult({ all }: { all: B[] }) {
   );
 }
 type Papers = { overall: Score; first_run: Score; labels_right: string; settings: Record<string, number> };
-const sets: Record<string, string> = { "held-out": "First sample", fresh: "Second sample" };
+const sets: Record<string, string> = { "held-out": "First random sample", fresh: "Second random sample", landmark: "Well-known papers" };
 
-/** Two random samples of real publications. The first run on each is the fair score, so it is shown first. */
+/** Two random samples and three well-known papers. The first run on each is the fair score, so it is shown first. */
 function PaperResults({ all }: { all: B[] }) {
-  const latest = ["held-out", "fresh"].flatMap((split) => all.find((b) => b.split === split) ?? []);
+  const latest = ["held-out", "fresh", "landmark"].flatMap((split) => all.find((b) => b.split === split) ?? []);
   const errors = latest.flatMap((b) => b.errors as { document: string; field: string; kind: string; expected: unknown; found: unknown }[]);
   const result = (b: B) => b.results as unknown as Papers;
   const total = latest.reduce((n, b) => n + b.examples, 0);
   return (
-    <Panel title="Reading results tables of published papers" note={`${total} randomly drawn machine learning papers, ${latest[0]!.subject} ${latest[0]!.subject_version}, ${when(latest[0]!.created_at)}`}>
+    <Panel title="Reading results tables of published papers" note={`${total} machine learning papers, ${latest[0]!.subject} ${latest[0]!.subject_version}, ${when(latest[0]!.created_at)}`}>
       <p className="mb-4 max-w-[68ch] text-mist">For a paper nobody has looked at, expect the numbers of the first run. Precision says how many of the values found are right, recall how many of the printed values were found.</p>
+      <div className="mb-6 grid gap-6 lg:grid-cols-2">{([["Recall", "recall", "Printed values that were found"], ["Precision", "precision", "Found values that are right"]] as const).map(([title, key, text]) => (
+        <figure key={key} className="tile p-4"><figcaption className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 text-xs"><span><span className="text-sm font-semibold">{title}</span> <span className="text-slate">{text}</span></span><span className="flex gap-4"><PairKey names={["First run", "Now"]} /></span></figcaption>
+          <Pairs digits={0} names={["first run", "now"]} rows={latest.map((b) => ({ label: `${b.examples} ${b.split === "landmark" ? "well-known" : "random"}`, full: sets[b.split], a: result(b).first_run[key], b: result(b).overall[key] }))} /></figure>))}</div>
       <div className="-mx-5"><Table label="Published papers" head={["Papers", { text: "Values", right: true }, { text: "Precision, first run", right: true }, { text: "Recall, first run", right: true }, { text: "Precision now", right: true }, { text: "Recall now", right: true }, { text: "Method and dataset right", right: true }]}>
-        {latest.map((b) => { const r = result(b); return <tr key={b.id}><td className="font-medium">{sets[b.split] ?? b.split}, {b.examples} papers</td><Num>{r.overall.expected}</Num><Num className="text-orange">{percent(r.first_run.precision, 0)}</Num><Num className="text-orange">{percent(r.first_run.recall, 0)}</Num><Num>{percent(r.overall.precision, 0)}</Num><Num>{percent(r.overall.recall, 0)}</Num><Num>{r.labels_right}</Num></tr>; })}
+        {latest.map((b) => { const r = result(b); return <tr key={b.id}><td className="font-medium">{sets[b.split] ?? b.split}, {b.examples} papers</td><Num>{r.overall.expected}</Num><Num className="text-coral">{percent(r.first_run.precision, 0)}</Num><Num className="text-coral">{percent(r.first_run.recall, 0)}</Num><Num>{percent(r.overall.precision, 0)}</Num><Num>{percent(r.overall.recall, 0)}</Num><Num>{r.labels_right}</Num></tr>; })}
       </Table></div>
       {errors.length ? <details className="mt-4"><summary className="text-[0.8125rem] text-mist hover:text-ink">{errors.length} remaining errors</summary><div className="-mx-5 mt-2"><Table label="Errors in published papers" head={["Paper", "Where", "Error", "Expected", "Found"]}>{errors.map((e, i) => <tr key={i}><td className="font-mono text-xs">{e.document}</td><td>{words(e.field)}</td><td>{words(e.kind)}</td><td>{value(e.expected)}</td><td>{value(e.found)}</td></tr>)}</Table></div></details> : null}
       <Limits list={latest[0]!.limitations as string[]} />

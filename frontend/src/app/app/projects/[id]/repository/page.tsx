@@ -43,7 +43,7 @@ function Source({ project, snapshot, path, line, close }: { project: string; sna
     <Panel title={<span className="font-mono text-sm">{path}</span>} action={<Button small tone="ghost" onClick={close}>Close</Button>} flush>
       <Load query={query}>{(f) => (
         <pre tabIndex={0} aria-label={`Source of ${path}`} className="max-h-[34rem] overflow-auto border-t border-line bg-void py-3 font-mono text-xs leading-relaxed">
-          {f.text.split("\n").map((t, i) => <div key={i} ref={i + 1 === line ? (el) => { if (el?.parentElement) el.parentElement.scrollTop = el.offsetTop - el.parentElement.offsetTop - 120; } : undefined} className={cx("flex gap-4 px-4", i + 1 === line && "bg-violet/20")}><span className="w-9 shrink-0 text-right text-slate select-none">{i + 1}</span><code className="whitespace-pre text-mist">{t || " "}</code></div>)}
+          {f.text.split("\n").map((t, i) => <div key={i} ref={i + 1 === line ? (el) => { if (el?.parentElement) el.parentElement.scrollTop = el.offsetTop - el.parentElement.offsetTop - 120; } : undefined} className={cx("flex gap-4 px-4", i + 1 === line && "bg-coral/20")}><span className="w-9 shrink-0 text-right text-slate select-none">{i + 1}</span><code className="whitespace-pre text-mist">{t || " "}</code></div>)}
         </pre>)}</Load>
     </Panel>
   );
@@ -65,7 +65,7 @@ function Detail({ r, project }: { r: R; project: string }) {
     }>
       {c.mismatches ? <Notice tone="bad" title={`The code differs from the paper in ${c.mismatches} ${c.mismatches === 1 ? "point" : "points"}`}>Running it unchanged tests the code, not the published method. The verification says so.</Notice> : null}
       <Panel title="Paper and code" note={c.methodology_version ? `Compared with methodology version ${c.methodology_version}, by static inspection. Values set at run time are not visible here.` : "The comparison appears when a methodology exists."} flush>
-        {c.rows?.length ? <Table label="Paper and code" head={["Detail", "Paper", "Code", "Where", "Result"]}>{c.rows.map((x) => <tr key={x.key}><td className="font-medium">{x.label}</td><td className="text-orange">{value(x.paper).replaceAll("_", " ")}</td><td className="text-blue">{value(x.code).replaceAll("_", " ")}</td><td>{x.evidence.slice(0, 2).map((e, i) => <button key={i} type="button" title={e.code} className="link block font-mono text-xs" onClick={() => open(e.file, e.line)}>{e.file}:{e.line}</button>)}</td><td><Status plain state={x.state} /></td></tr>)}</Table> : <p className="px-5 pb-5 text-mist">Nothing to compare.</p>}
+        {c.rows?.length ? <Table label="Paper and code" head={["Detail", "Paper", "Code", "Where", "Result"]}>{c.rows.map((x) => <tr key={x.key}><td className="font-medium">{x.label}</td><td className="text-coral">{value(x.paper).replaceAll("_", " ")}</td><td className="text-teal">{value(x.code).replaceAll("_", " ")}</td><td>{x.evidence.slice(0, 2).map((e, i) => <button key={i} type="button" title={e.code} className="link block font-mono text-xs" onClick={() => open(e.file, e.line)}>{e.file}:{e.line}</button>)}</td><td><Status plain state={x.state} /></td></tr>)}</Table> : <p className="px-5 pb-5 text-mist">Nothing to compare.</p>}
       </Panel>
       {file ? <Source key={`${file.path}${file.line}`} project={project} snapshot={r.id} path={file.path} line={file.line} close={() => setFile(null)} /> : null}
       <Panel title="Findings" note="Leakage patterns, risky calls and missing parts.">

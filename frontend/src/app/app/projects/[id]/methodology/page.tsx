@@ -80,21 +80,22 @@ export default function MethodologyPage() {
       const missing = m.fields.filter((f) => f.state === "MISSING" && f.affects_run);
       const audit = m.audit as { issues: { level: string; field: string; detail: string }[]; quotes_checked: number; quotes_missing: number } | null;
       const problems = audit?.issues.filter((i) => i.level === "error") ?? [];
+      const smaller = unclear.filter((f) => !problems.some((p) => p.field === f.key));
       return (
         <>
           <PageHeader title="Methodology" note="What the paper says about the experiment. Nothing is filled in silently."
             actions={editable && !m.approved_at ? <Button tone="primary" icon={Check} busy={approve.isPending} onClick={() => approve.mutate(m.id)}>Approve version {m.version}</Button> : m.approved_at ? <Status state="APPROVED" label={`Version ${m.version} approved`} /> : null} />
           <Split aside={
             <>
-              <Panel title="Versions"><ol className="space-y-3">{versions.data?.map((v) => <li key={v.id}><button type="button" aria-pressed={v.id === m.id} onClick={() => setVersion(v.id)} className="w-full text-left aria-pressed:[&_b]:text-[var(--violet-text)]"><span className="flex items-center justify-between gap-2"><b className="font-semibold">Version {v.version}</b>{v.approved_at ? <Status plain state="APPROVED" /> : null}</span><span className="block text-[0.8125rem] text-mist">{v.note}</span><span className="block text-xs text-slate">{v.author}, {when(v.created_at)}</span></button></li>)}</ol></Panel>
+              <Panel title="Versions"><ol className="space-y-3">{versions.data?.map((v) => <li key={v.id}><button type="button" aria-pressed={v.id === m.id} onClick={() => setVersion(v.id)} className="w-full text-left aria-pressed:[&_b]:text-[var(--coral-text)]"><span className="flex items-center justify-between gap-2"><b className="font-semibold">Version {v.version}</b>{v.approved_at ? <Status plain state="APPROVED" /> : null}</span><span className="block text-[0.8125rem] text-mist">{v.note}</span><span className="block text-xs text-slate">{v.author}, {when(v.created_at)}</span></button></li>)}</ol></Panel>
               {audit ? <Panel title="Automatic check" note={`${audit.quotes_checked} quotes compared with the paper, ${audit.quotes_missing} not found.`}>{audit.issues.length ? <ul className="space-y-2 text-[0.8125rem] text-mist">{audit.issues.slice(0, 12).map((i, k) => <li key={k} className="flex gap-2"><span className={cx("mt-1.5 size-1.5 shrink-0 rounded-full", i.level === "error" ? "bg-bad" : "bg-warn")} aria-hidden /><span>{i.detail}</span></li>)}</ul> : <p className="text-mist">Nothing to report.</p>}</Panel> : null}
               <Reviews project={id} type="methodology" subject={m.id} />
               <Comments project={id} type="methodology" subject={m.id} />
             </>
           }>
             {!m.is_latest ? <Notice tone="idle" title="This is an earlier version" action={<Button small onClick={() => setVersion("latest")}>Show the latest</Button>}>Earlier versions cannot be changed.</Notice> : null}
-            {problems.length ? <Notice tone="bad" title="Solve this before planning an experiment">{problems.map((p) => p.detail).join(" ")}</Notice> : null}
-            {unclear.length ? <Notice tone="ask" title={`${unclear.length} ${unclear.length === 1 ? "value needs" : "values need"} your decision`}>The paper gives more than one possible value for {unclear.map((f) => f.label.toLowerCase()).join(", ")}.</Notice> : null}
+            {problems.length ? <Notice tone="bad" title={problems.length === 1 ? "Solve this before planning an experiment" : `Solve these ${problems.length} points before planning an experiment`}><ul className="mt-1 list-disc space-y-1 pl-4">{problems.map((p) => <li key={p.field + p.detail}>{p.detail}</li>)}</ul></Notice> : null}
+            {smaller.length ? <Notice tone="ask" title={`${smaller.length} more ${smaller.length === 1 ? "value needs" : "values need"} your decision`}>The paper gives more than one possible value for {smaller.map((f) => f.label.toLowerCase()).join(", ")}.</Notice> : null}
             <PublishedResults key={m.id} project={id} results={m.results} editable={editable} busy={revise.isPending} edit={() => { revise.reset(); setEditing("results"); }}
               save={(targets) => revise.mutate({ base_id: m.id, changes: [], results: null, targets, note: "Chose the results to reproduce." })} />
             {revise.error && !editing ? <Notice tone="bad">{revise.error instanceof Error ? revise.error.message : null}</Notice> : null}
@@ -108,7 +109,7 @@ export default function MethodologyPage() {
                       <div className="grid gap-x-4 gap-y-1 sm:grid-cols-[11rem_minmax(0,1fr)_auto] sm:items-start">
                         <span className="text-[0.8125rem] text-slate">{f.label}{f.affects_run && f.state === "MISSING" ? <span className="block text-xs text-warn">Affects the run</span> : null}</span>
                         <span className={cx("min-w-0 break-words", f.value === null && "text-slate")}>{f.kind === "text" ? value(f.value).replaceAll("_", " ") : value(f.value)}
-                          {f.state === "USER_SUPPLIED" && f.paper_value !== null && text(f.paper_value) !== text(f.value) ? <span className="block text-xs text-orange">The paper says {value(f.paper_value)}</span> : null}
+                          {f.state === "USER_SUPPLIED" && f.paper_value !== null && text(f.paper_value) !== text(f.value) ? <span className="block text-xs text-coral">The paper says {value(f.paper_value)}</span> : null}
                           {f.explanation && f.state !== "MISSING" ? <span className="block text-xs text-mist">{f.explanation}</span> : null}
                           {f.evidence && text(f.value) !== f.evidence.quote ? <details className="mt-1"><summary className="text-xs text-slate hover:text-ink">Page {f.evidence.page ?? "?"}, {f.evidence.location}</summary><div className="mt-1.5"><EvidenceQuote compact evidence={f.evidence} /></div></details> : null}
                         </span>

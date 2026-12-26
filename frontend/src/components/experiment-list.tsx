@@ -23,7 +23,7 @@ export function ExperimentTable({ rows, compare, withProject }: { rows: S<"Exper
       <Table label="Experiments" head={[...(compare ? [<span key="s" className="sr-only">Select</span>] : []), "Experiment", ...(withProject ? ["Project"] : []), "State", "Runs", { text: "Main metric", right: true }, "Decision", { text: "Duration", right: true }, "Created"]}>
         {rows.map((e) => (
           <tr key={e.id} className="hover:bg-raised/50">
-            {compare ? <td><input type="checkbox" className="size-4 accent-[var(--violet-fill)]" aria-label={`Select experiment ${e.number}`} disabled={e.state !== "COMPLETED" || (picked.length >= 6 && !picked.includes(e.id))} checked={picked.includes(e.id)} onChange={(x) => setPicked(x.target.checked ? [...picked, e.id] : picked.filter((p) => p !== e.id))} /></td> : null}
+            {compare ? <td><input type="checkbox" className="size-4 accent-[var(--coral-fill)]" aria-label={`Select experiment ${e.number}`} disabled={e.state !== "COMPLETED" || (picked.length >= 6 && !picked.includes(e.id))} checked={picked.includes(e.id)} onChange={(x) => setPicked(x.target.checked ? [...picked, e.id] : picked.filter((p) => p !== e.id))} /></td> : null}
             <td className="min-w-44"><Link className="font-medium hover:underline" href={`/app/projects/${e.project_id}/experiments/${e.id}`}>#{e.number} {e.name}</Link><span className="block text-xs text-slate">{e.framework === "repository" ? e.model : words(e.model)}{e.parent_id && e.change_note ? `. ${e.change_note}` : ""}</span></td>
             {withProject ? <td className="min-w-32"><Link className="hover:underline" href={`/app/projects/${e.project_id}`}>{e.project_name}</Link></td> : null}
             <td><Status plain state={e.state} /></td>

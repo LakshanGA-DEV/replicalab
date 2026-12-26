@@ -71,6 +71,12 @@ def _score(
             positive = positive or classes[-1]
             return float(fn(y == positive, scores[:, classes.index(positive)]))
         return float(sum(fn(y == c, scores[:, i]) for i, c in enumerate(classes)) / len(classes))
+    if metric == "top5_error":
+        if scores is None or len(classes) <= 5:
+            raise ValueError("The top-5 error needs probabilities of more than five classes.")
+        ranks = pd.DataFrame(scores).rank(axis=1, method="first", ascending=False).to_numpy()
+        own = [ranks[i, classes.index(v)] for i, v in enumerate(y)]
+        return sum(r > 5 for r in own) / len(own)
     base, average = metric.rsplit("_", 1)
     fn = {"precision": m.precision_score, "recall": m.recall_score, "f1": m.f1_score}[base]
     extra = {"pos_label": positive or classes[-1]} if average == "binary" else {}

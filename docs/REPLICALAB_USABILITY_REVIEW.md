@@ -19,7 +19,7 @@ ReplicaLab for the first time.
 | Check the plan | Origin under each value, open points beside it | Works |
 | Lock criteria and approve | One panel on the experiment page | Works |
 | Follow the runs | Table with states, logs per seed | Works |
-| Understand the decision | One sentence, chart, list of checks | Not tested with people |
+| Understand the decision | First panel of the overview: outcome, one sentence, numbers, checks | Not tested with people |
 | Export | Button on the verification page | Works |
 
 ## Problems found in this review and fixed
@@ -29,10 +29,16 @@ ReplicaLab for the first time.
 - The methodology asked for "optimizer" and "epochs" in a random forest study.
 - Chart labels became tiny on phones.
 - "Differs from the paper (same data split)" said the opposite of what it meant.
+- The overview listed steps but not the answer. It now starts with the decision and its numbers.
+- A person had to know which project holds an experiment. The search now finds experiments and pages too.
+- In the search, Escape emptied the field and left the dialog open.
+- A table with 64 columns filled the plan with check boxes. Long lists are folded now.
+- The comparison showed names such as `training.architecture`. It shows words.
+- Names in the graph and in the list of checks were cut off on narrow screens.
 
 ## Known weak points
 
-- Eleven tabs in a project are many. On a phone they scroll.
+- Nine tabs in a project are many. On a phone they scroll.
 - Statistical words such as "equivalence" are explained only briefly.
 - About half of the published values of a new paper are found. The others have to be typed in, which takes time.
 

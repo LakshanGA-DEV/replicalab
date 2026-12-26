@@ -58,9 +58,40 @@ test("from the paper to the report, only through the interface", async ({ page }
   await expect(page).toHaveURL(/\/reports$/);
   await expect(page.frameLocator("iframe").getByRole("heading", { name: "Published and reproduced results" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Audit", exact: true }).click();
+  await page.getByRole("link", { name: "Audit Trail", exact: true }).click();
   await page.getByRole("button", { name: "Check the chain" }).click();
   await expect(page.getByText("The chain is intact")).toBeVisible();
+
+  // The overview puts the decision, the numbers and the seven stages on one board.
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Reproducibility status" })).toContainText("Reproduced");
+  await expect(page.getByRole("region", { name: "Accuracy" })).toContainText(/\d\d\.\d\d%/);
+  await expect(page.getByRole("img", { name: /Accuracy: Published 89\.72%, Reproduced/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^(Ingested|Analysed|Configured|Provisioned|Running|Evaluating|Completed).*\(done\)/ })).toHaveCount(7);
+  await page.getByRole("tab", { name: /^Evidence/ }).click();
+  await expect(page.getByRole("list", { name: "Quotes" }).getByRole("listitem").first()).toBeVisible();
+  await page.getByRole("button", { name: "Share" }).click();
+  await expect(page.getByLabel("Link to this project")).toHaveValue(/\/app\/projects\/\w+$/);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "More of this project" }).click();
+  await expect(page.getByRole("link", { name: "Project reports" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "Project reports" })).toHaveCount(0);
+
+  // The search finds an experiment by its name.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("searchbox", { name: "Search papers, projects and experiments" }).fill("reconstruction");
+  await expect(page.getByRole("dialog").getByRole("link", { name: /#1 Reconstruction from the paper/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // A residual network can be planned without writing code.
+  await page.getByRole("link", { name: "Run Experiment" }).click();
+  await page.getByLabel("What runs").selectOption("pytorch");
+  await page.getByRole("radio", { name: /^Residual network/ }).check();
+  await expect(page.getByLabel("Blocks", { exact: true })).toHaveValue("3");
+  await page.getByRole("radio", { name: /^Attention network/ }).check();
+  await page.getByLabel("Attention heads").fill("5");
+  await expect(page.getByText("The width has to be a multiple of the heads.")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -92,6 +123,7 @@ test("roles limit what the interface offers, and strangers see nothing", async (
 
 test("signing in and out", async ({ page }) => {
   const email = await register(page, "Kiran Das");
+  await page.getByRole("button", { name: /^Kiran Das.*Account menu$/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
   await page.goto("/app/usage");
@@ -112,7 +144,7 @@ test("the keyboard reaches navigation, search and dialogs", async ({ page }) => 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to the content" })).toBeFocused();
   await page.keyboard.press("Control+k");
-  await expect(page.getByRole("searchbox", { name: "Project or paper title" })).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "Search papers, projects and experiments" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

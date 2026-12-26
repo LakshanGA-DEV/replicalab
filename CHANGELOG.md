@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.2.0 (26 December 2026)
+
+A new interface after the design picture, a better reader, and networks to train.
+
+**Interface**
+
+- Every page follows the design picture: graphite, coral, amber and turquoise, a glowing frame, and the sidebar
+  with the account at its foot. The light theme uses darker versions of the same colors.
+- The overview of a project is one board with decision, metrics, interval, stages, comparison, checks, graph,
+  evidence, data, code, runs, statistics and audit trail. On a phone the numbers and the decision come first.
+- Search finds projects, papers, experiments and pages.
+- Buttons for sharing, exporting and running are in the head of each project.
+- Long lists of columns are folded, compared settings have readable names, and Escape closes the search.
+- Reports use the same colors.
+
+**Reading papers**
+
+- Tested with "Attention Is All You Need", "Deep Residual Learning" and "Word2Vec", with all their results tables.
+  Version 1.1.0 found 142 of 277 values. All 277 are found now that its errors were used.
+- New metrics: BLEU, perplexity, top-5 error and mAP. Top-5 error can also be calculated from a run.
+- New settings: momentum, warm-up steps, label smoothing, attention heads, layers, width, feed-forward size, β₁, β₂.
+- Titles and years of papers from arXiv, counts such as "4.5 million", headings over several columns, group labels and
+  tables with their metric in the corner are read correctly.
+- The benchmark has 23 papers. It skips a set whose source cannot be reached.
+
+**Experiments**
+
+- Residual networks, attention networks and deep networks without shortcuts for tables, with momentum, label
+  smoothing and step, cosine or warm-up schedules. The plan fills them in from the paper.
+- A network that follows the idea of a paper but not its exact layers is named as an open point.
+- A score that cannot be calculated from a run is not offered as a target.
+
 ## 1.1.0 (25 December 2026)
 
 A check of the whole project, mostly with real papers and untidy data.

@@ -137,4 +137,24 @@ def test_every_metric_is_fully_described():
         "mse",
         "rmse",
         "mae",
+        "top5_error",
     }
+    for spec in mt.PUBLISHED_ONLY.values():
+        assert spec.key not in mt.METRICS and not spec.computable and spec.definition
+
+
+def test_top5_error_counts_classes_outside_the_five_most_probable():
+    from replicalab.verification.auditor import _score
+
+    classes = list("abcdefg")
+    scores = np.array(
+        [[7, 6, 5, 4, 3, 2, 1], [1, 2, 3, 4, 5, 6, 7], [1, 1, 1, 1, 1, 1, 1]], dtype=float
+    )
+    scores /= scores.sum(axis=1, keepdims=True)
+    y = np.array(["e", "a", "f"], dtype=object)  # rank 5, rank 7, and sixth of seven equal ones
+    p = np.array(["a", "g", "a"], dtype=object)
+    value = mt.compute("top5_error", y, p, scores=scores, classes=classes)
+    assert value == pytest.approx(2 / 3)
+    assert _score("top5_error", y, p, scores, classes, None) == pytest.approx(value)
+    with pytest.raises(mt.MetricUndefined, match="five classes"):
+        mt.compute("top5_error", y[:1], p[:1], scores=scores[:1, :5], classes=classes[:5])

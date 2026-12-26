@@ -164,6 +164,30 @@ def _joined(cell: str) -> bool:
     return len(parts) >= 2 and all(is_value(p) or p in _EMPTY for p in parts)
 
 
+def _spread(cells: list[str], columns: list[tuple[float, float]], order: list[int],
+            headings: list[tuple[float, float, str, bool]]) -> None:  # fmt: skip
+    """Give a heading to the columns it is centred over. "words" over one column stays there."""
+    wide: dict[int, tuple[float, str]] = {}
+    for a, b, text, _ in headings:
+        centre = (a + b) / 2
+        best: list[int] = []
+        for i in range(len(order)):
+            for k in range(i + 1, len(order) + 1):
+                run = order[i:k]
+                if any(cells[j] and cells[j] != text for j in run):
+                    break
+                x0, x1 = columns[run[0]][0], columns[run[-1]][1]
+                off = abs((x0 + x1) / 2 - centre)
+                if off <= 0.12 * (x1 - x0) and x0 <= centre <= x1 and len(run) > len(best):
+                    best = run
+        for j in best:
+            distance = abs(sum(columns[j]) / 2 - centre)
+            if j not in wide or distance < wide[j][0]:
+                wide[j] = (distance, text)
+    for j, (_, text) in wide.items():
+        cells[j] = cells[j] or text
+
+
 def _header(last: bool, row: Row, columns: list[tuple[float, float]], rules: list[tuple[float, float, float]],
             values: set[int]) -> list[str]:  # fmt: skip
     """The heading of each column. A heading over several columns belongs to all of them."""
@@ -193,19 +217,21 @@ def _header(last: bool, row: Row, columns: list[tuple[float, float]], rules: lis
         cells[j] = " ".join(own)
     # Without rules a centred heading covers only the middle one of its columns.
     # The row right above the numbers has no such headings.
-    if not last and not any(s[3] for s in spans) and len(phrases) < len(values):
-        free = [j for j in values if not cells[j]]
+    if not last and not any(s[3] for s in spans):
         left = min(columns[j][0] for j in values)
         used = [s for s in spans if (s[0] + s[1]) / 2 >= left]
-        for j in free:
-            c = sum(columns[j]) / 2
-            if used:
-                cells[j] = min(used, key=lambda s: abs((s[0] + s[1]) / 2 - c))[2]
+        _spread(cells, columns, list(range(min(values), max(values) + 1)), used)
     return cells
 
 
-def _fill_labels(rows: list[list[str]], tops: list[float], values: set[int]) -> None:
-    """Give each row the label that a merged cell shows only once."""
+def _fill_labels(
+    rows: list[list[str]], tops: list[float], values: set[int], lines: list[float]
+) -> None:
+    """Give each row the label that a merged cell shows only once.
+
+    `lines` are the heights of the rules across the table. A label never crosses one of them.
+    """
+    band = [sum(y < t + 2 for y in lines) for t in tops]
     for j in range(len(rows[0])):
         if j in values:
             continue
@@ -214,14 +240,23 @@ def _fill_labels(rows: list[list[str]], tops: list[float], values: set[int]) -> 
             continue
         top_aligned = filled[0] == 0
         original = {i: rows[i][j] for i in filled}
+        ruled = len({band[i] for i in filled}) > 1
         for i, r in enumerate(rows):
             if r[j] or not any(r[v] for v in values):
                 continue
-            if top_aligned:
+            own = [f for f in filled if band[f] == band[i]]
+            if ruled and len(own) == 1:
+                source = own[0]
+            elif ruled and not own:
+                continue
+            elif top_aligned:
                 source = max((f for f in filled if f <= i), default=filled[0])
             else:
                 source = min(filled, key=lambda f: abs(tops[f] - tops[i]))
             r[j] = original[source]
+        for i in filled:
+            if not any(rows[i][v] for v in values):
+                rows[i][j] = ""  # A line of its own, now that the rows beside it have the label.
 
 
 def _label_groups(cells: list[list[str]], values: set[int]) -> list[list[str]]:
@@ -275,6 +310,17 @@ def _grid(rows: list[Row], rules: list[tuple[float, float, float]]) -> list[list
     dense = [r for r, n in zip(body, counts, strict=True) if n >= enough]
     if not dense:
         return None
+    # "positional embedding instead of sinusoids" written across the columns of numbers hides them.
+    numbers_at = [[p for p in _phrases(r, 0.75 * size) if is_value(text_of(p))] for r in dense]
+    across: set[int] = set()
+    for p in (p for r in dense for p in _phrases(r, 0.75 * size)):
+        left, right = p[0]["x0"], p[-1]["x1"]
+        if len(p) >= 3 and not is_value(text_of(p)) and any(
+            sum(q[0]["x0"] >= left and q[-1]["x1"] <= right for q in row) >= 2 for row in numbers_at
+        ):  # fmt: skip
+            across |= {id(w) for w in p}
+    if across:
+        dense = [left_over for r in dense if (left_over := [w for w in r if id(w) not in across])]
     for gap in (0.62 * size, 0.4 * size, 0.28 * size):
         columns = _columns(dense, gap)
         placed = [_place(r, columns) for r in dense]
@@ -302,12 +348,31 @@ def _grid(rows: list[Row], rules: list[tuple[float, float, float]]) -> list[list
         if len(body_rows) > 1:
             name = " ".join(cells[body_rows[0]][j] for j in labels).strip()
             plain = all(re.fullmatch(_NUMBER, c) for j in values if (c := cells[body_rows[0]][j]))
-            if plain and re.fullmatch(r"[^\W\d_]\w?\s*=?|#\s?\w+", name):
+            if (plain and re.fullmatch(r"[^\W\d_]\w?\s*=?|#\s?\w+", name)) or (
+                re.search(r"[^\W\d_]{2}", name)
+                and all(
+                    re.fullmatch(r"\d+(?:\.\d+)?\s?[kKM]", c)
+                    for j in values
+                    if (c := cells[body_rows[0]][j])
+                )
+                and not any(re.search(r"[kKM]", cells[i][j]) for i in body_rows[1:] for j in values)
+            ):
                 body_rows.pop(0)
     else:
         body_rows = [i for i, n in enumerate(numbers) if n >= 0.7 * max(numbers)]
     if not body_rows:
         body_rows = [i for i, n in enumerate(numbers) if n]
+    # "Training words | 24M | 49M" above rows of numbers without a unit names the columns too.
+    if len(body_rows) > 1:
+        sizes, below = cells[body_rows[0]], [cells[i] for i in body_rows[1:]]
+        unit = [j for j in values if re.fullmatch(r"\d+(?:\.\d+)?\s?[kKM]", sizes[j])]
+        name = " ".join(c for c in sizes if not is_value(c))
+        if (
+            len(unit) >= 2 and len(unit) == sum(map(is_value, sizes))
+            and re.search(r"[^\W\d_]{2}", name)
+            and not any(re.search(r"[kKM]", r[j]) for r in below for j in unit)
+        ):  # fmt: skip
+            body_rows.pop(0)
     first = body_rows[0] if body_rows else 0
     # The end of a paragraph above the table is not a heading.
     drop = 0
@@ -328,11 +393,15 @@ def _grid(rows: list[Row], rules: list[tuple[float, float, float]]) -> list[list
     last = heads.pop() if heads and not any(heads[-1][j] for j in values) else None
     header = [" ".join(dict.fromkeys(h[j] for h in heads if h[j])) for j in range(len(columns))]
     start = first - 1 if last else first
-    kept, tops = cells[start:], [r[0]["top"] for r in rows[start:]]
-    _fill_labels(kept, tops, values)
-    kept = _label_groups(kept, values)
+    filled_in, tops = cells[start:], [r[0]["top"] for r in rows[start:]]
+    width = columns[-1][1] - columns[0][0]
+    lines = [
+        y for a, b, y in rules if b - a > 0.8 * width and a < columns[0][1] and b > columns[-1][0]
+    ]
+    _fill_labels(filled_in, tops, values, lines)
+    filled_in = _label_groups(filled_in, values)
     kept = [
-        r for r in kept
+        r for r in filled_in
         if any(is_value(r[j]) or r[j] in _EMPTY for j in values if r[j]) or sum(map(bool, r)) > 2
     ]  # fmt: skip
     return [header, *kept] if kept else None

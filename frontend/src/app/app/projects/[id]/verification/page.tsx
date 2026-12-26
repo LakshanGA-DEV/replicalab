@@ -4,6 +4,7 @@ import { Check, CircleDashed, Download, FileText, RotateCw } from "lucide-react"
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { Verdict } from "@/components/board";
 import { MetricComparison, type Comparison } from "@/components/charts";
 import { Comments, EvidenceQuote, Split } from "@/components/project-parts";
 import { ProtocolDialog, ProtocolFacts } from "@/components/protocol";
@@ -22,9 +23,9 @@ function Statistics({ c }: { c: Comparison }) {
     <div className="grid gap-x-10 gap-y-4 md:grid-cols-2">
       <div>
         <Facts items={[
-          ["Published", <span key="p" className="text-orange">{metric(c.published, c.is_fraction)}{c.published_spread !== null ? ` ± ${c.is_fraction ? (c.published_spread * 100).toFixed(2) : compact(c.published_spread)} (${c.published_spread_kind || "spread"})` : ""}</span>],
+          ["Published", <span key="p" className="text-coral">{metric(c.published, c.is_fraction)}{c.published_spread !== null ? ` ± ${c.is_fraction ? (c.published_spread * 100).toFixed(2) : compact(c.published_spread)} (${c.published_spread_kind || "spread"})` : ""}</span>],
           ...(c.published_model || c.published_dataset ? [["Reported for", [c.published_model, c.published_dataset].filter(Boolean).join(", ")] as [string, string]] : []),
-          ["Reproduced mean", <span key="r" className="text-blue">{metric(s.mean, c.is_fraction)}</span>],
+          ["Reproduced mean", <span key="r" className="text-teal">{metric(s.mean, c.is_fraction)}</span>],
           ["Standard deviation", s.std === null ? "—" : c.is_fraction ? `${(s.std * 100).toFixed(2)} pp` : compact(s.std)],
           [`${percent(s.confidence, 0)} confidence interval`, s.ci ? `${metric(s.ci[0], c.is_fraction)} to ${metric(s.ci[1], c.is_fraction)}` : "Needs two runs"],
           ["Absolute difference", difference(c.difference, c.is_fraction)], ["Relative difference", c.relative_difference_percent === null ? "—" : `${c.relative_difference_percent.toFixed(2)}%`],
@@ -70,10 +71,7 @@ function Detail({ v, project, protocol }: { v: V; project: string; protocol?: S<
         <Comments project={project} type="verification" subject={v.id} />
       </>
     }>
-      <section className={cx("panel p-6", v.outcome === "REPRODUCED" ? "border-good/40" : v.outcome === "NOT_REPRODUCED" ? "border-bad/40" : v.outcome === "PARTIALLY_REPRODUCED" ? "border-warn/40" : "")} aria-label="Decision">
-        <div className="flex flex-wrap items-center gap-3"><Status state={v.outcome} /><Link className="link text-[0.8125rem]" href={`/app/projects/${project}/experiments/${v.experiment_id}`}>Experiment #{v.experiment_number}</Link></div>
-        <p className="mt-3 max-w-[70ch] font-display text-lg leading-snug">{v.rationale}</p>
-      </section>
+      <Verdict full outcome={v.outcome} text={v.rationale} className="!px-6 !py-5"><Link className="link mt-1.5 inline-block text-[0.8125rem]" href={`/app/projects/${project}/experiments/${v.experiment_id}`}>Experiment #{v.experiment_number}</Link></Verdict>
       {rows.length ? <MetricComparison rows={rows} detail /> : null}
       {chosen ? <Panel title="Statistics" action={<Select aria-label="Metric" className="!h-8 !w-auto" value={open} onChange={(e) => setOpen(e.target.value)}>{rows.map((r) => <option key={r.metric} value={r.metric}>{r.label}</option>)}</Select>}><Statistics c={chosen} /></Panel> : null}
       <Panel title="Every check" note="A critical check that fails or cannot be evaluated blocks a positive decision." flush>
@@ -86,7 +84,7 @@ function Detail({ v, project, protocol }: { v: V; project: string; protocol?: S<
                 <li key={c.key} className="grid gap-x-4 gap-y-1 border-t border-line px-5 py-3 sm:grid-cols-[8.5rem_minmax(0,1fr)_auto] sm:items-start">
                   <Status plain state={c.state} />
                   <span className="min-w-0"><span className="font-medium">{c.label}</span><span className="block text-mist">{c.explanation}</span>
-                    {c.state !== "PASSED" && (c.expected || c.observed) ? <span className="mt-1 block text-xs break-words"><span className="text-orange">Paper: {c.expected || "not stated"}</span><br /><span className="text-blue">Experiment: {c.observed || "not available"}</span></span> : null}</span>
+                    {c.state !== "PASSED" && (c.expected || c.observed) ? <span className="mt-1 block text-xs break-words"><span className="text-coral">Paper: {c.expected || "not stated"}</span><br /><span className="text-teal">Experiment: {c.observed || "not available"}</span></span> : null}</span>
                   <span><Tag>{words(c.level)}</Tag></span>
                 </li>))}</ul>
             </div>
@@ -123,7 +121,7 @@ function Page() {
         <>
           <PageHeader title="Verification" actions={<>
             {all.length > 1 ? <Select aria-label="Decision" className="!w-auto max-w-72" value={v.id} onChange={(e) => router.replace(`/app/projects/${id}/verification?id=${e.target.value}`)}>{all.map((x) => <option key={x.id} value={x.id}>Experiment #{x.experiment_number}, {when(x.created_at)}</option>)}</Select> : null}
-            <a className="inline-flex h-10 items-center gap-2 rounded-md border border-line-strong bg-raised px-4 font-medium hover:border-violet" href={`/api/v1/projects/${id}/verifications/${v.id}/manifest`} download={`manifest-${v.id}.json`}><Download size={16} aria-hidden />Manifest</a>
+            <a className="inline-flex h-10 items-center gap-2 rounded-md border border-line-strong bg-raised px-4 font-medium hover:border-coral" href={`/api/v1/projects/${id}/verifications/${v.id}/manifest`} download={`manifest-${v.id}.json`}><Download size={16} aria-hidden />Manifest</a>
             {can("edit") ? <><Button icon={RotateCw} busy={again.isPending} onClick={() => again.mutate(v.experiment_id)}>Verify again</Button><Button tone="primary" icon={FileText} busy={report.isPending} onClick={() => report.mutate(v.id)}>Create a report</Button></> : null}
           </>} />
           {v.audit_verdict === "CHALLENGED" ? <div className="mb-5"><Notice tone="bad" title="The independent check disagrees">Do not rely on this decision before the objection is resolved.</Notice></div> : null}

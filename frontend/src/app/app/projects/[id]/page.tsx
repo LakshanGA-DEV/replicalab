@@ -1,80 +1,60 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, Check, Circle, CircleDot } from "lucide-react";
-import Link from "next/link";
+import { ArrowRight, FileText } from "lucide-react";
 import { useParams } from "next/navigation";
-import { MetricComparison, type Comparison } from "@/components/charts";
-import { cx, Facts, LinkButton, Load, More, Notice, Panel, Status } from "@/components/ui";
+import { Checks, Code, ConfidenceCard, Density, Methodology, MetricCard, PairedBars, Provenance, Runs, spokes, Summary, Trail, Verdict, Wheel, Workflow, type Decision } from "@/components/board";
+import { MetricComparison } from "@/components/charts";
+import { cx, LinkButton, Load, Notice, Panel } from "@/components/ui";
 import type { S } from "@/lib/api";
+import type { Board, Stage } from "@/lib/board";
 import { useApi } from "@/lib/hooks";
-
-type Latest = { id: string; outcome: string; rationale: string; audit_verdict: string; comparisons: Comparison[]; experiment_id: string; experiment_number: number; criteria: { label: string; state: string; level: string }[] };
-const icons = { done: Check, current: CircleDot, todo: Circle, problem: AlertTriangle };
-const tones = { done: "text-good", current: "text-[var(--magenta-text)]", todo: "text-slate", problem: "text-bad" };
 
 export default function Overview() {
   const { id } = useParams<{ id: string }>();
   const root = `/app/projects/${id}`;
   const query = useApi<S<"OverviewOut">>(`/projects/${id}/overview`, { refetchInterval: 4000 });
+  const experiments = useApi<S<"ExperimentCard">[]>(`/projects/${id}/experiments`, { refetchInterval: 8000 });
   return (
     <Load query={query} rows={8}>{(o) => {
-      const v = o.latest_verification as Latest | null;
+      const v = o.latest_verification as Decision | null;
+      const board = o.board as unknown as Board;
       const next = o.steps.find((s) => s.state === "current" || s.state === "problem");
-      const paper = o.paper as { title: string; authors: string[]; year: number | null; state: string } | null;
-      const data = o.dataset as { name: string; rows: number; columns: number; target: string; warnings: number } | null;
-      const repo = o.repository as { name: string; commit: string; mismatches: number } | null;
-      const failed = v?.criteria.filter((c) => c.state !== "PASSED") ?? [];
+      const paper = o.paper as { title: string; authors: string[]; year: number | null } | null;
+      const last = o.latest_experiment as { id: string } | null;
+      const cards = v?.comparisons.slice(0, 4) ?? [];
+      const first = v?.comparisons[0];
+      const other = v?.comparisons.filter((c) => !c.is_fraction) ?? [];
+      const wide = { 1: "xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)_minmax(0,1.3fr)]", 2: "xl:grid-cols-[minmax(0,1.9fr)_repeat(2,minmax(0,1fr))_minmax(0,1.3fr)]", 3: "xl:grid-cols-[minmax(0,1.9fr)_repeat(3,minmax(0,1fr))_minmax(0,1.35fr)]", 4: "xl:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_minmax(0,1.4fr)]" }[cards.length] ?? "";
       return (
-        <>
-          <header className="mb-6">
-            <h1 className="max-w-[60ch] text-2xl font-semibold tracking-tight sm:text-[1.75rem]">{paper?.title || o.project.name}</h1>
-            <p className="mt-1.5 text-mist">{paper?.authors.length ? `${paper.authors.slice(0, 6).join(", ")}${paper.authors.length > 6 ? " and others" : ""}${paper.year ? `, ${paper.year}` : ""}` : o.project.objective || "Add a paper to begin."}</p>
-          </header>
-          <ol className="panel mb-5 grid overflow-hidden sm:grid-cols-5">
-            {o.steps.map((s) => {
-              const Icon = icons[s.state];
-              return (
-                <li key={s.key} className="border-b border-line last:border-0 sm:border-r sm:border-b-0">
-                  <Link href={s.link} className={cx("flex h-full items-start gap-3 px-4 py-3.5 hover:bg-raised/70 sm:flex-col sm:gap-2", s === next && "bg-raised/60")}>
-                    <Icon size={18} aria-hidden className={cx("mt-0.5 shrink-0", tones[s.state])} />
-                    <span className="min-w-0"><span className="block font-semibold">{s.label}<span className="sr-only"> ({s.state})</span></span><span className="block text-xs break-words text-mist">{s.detail}</span></span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ol>
-          {next ? <div className="mb-5"><Notice tone={next.state === "problem" ? "bad" : "ask"} title={`Next: ${next.label}`} action={<LinkButton small tone="primary" href={next.link} icon={ArrowRight}>Open</LinkButton>}>{next.detail}</Notice></div> : null}
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-            <div className="space-y-5">
-              {v ? (
-                <Panel title={<span className="flex flex-wrap items-center gap-3">Latest decision <Status state={v.outcome} /></span>} note={`Experiment #${v.experiment_number}`} action={<More href={`${root}/verification`}>Verification</More>}>
-                  <p className="mb-5 max-w-[72ch]">{v.rationale}</p>
-                  <MetricComparison rows={v.comparisons} />
-                </Panel>
-              ) : (
-                <Panel title="No decision yet"><p className="text-mist">The comparison with the published results appears here when an experiment has finished.</p></Panel>
-              )}
-            </div>
-            <div className="space-y-5">
-              {v ? (
-                <Panel title="Checks" note={`${v.criteria.length - failed.length} of ${v.criteria.length} passed`}>
-                  <ul className="space-y-2">{(failed.length ? failed : v.criteria.slice(0, 6)).map((c) => <li key={c.label} className="flex items-center justify-between gap-3"><span>{c.label}</span><Status plain state={c.state} /></li>)}</ul>
-                  <div className="mt-4 border-t border-line pt-3"><Status state={v.audit_verdict || "PENDING"} plain /></div>
-                </Panel>
-              ) : null}
-              <Panel title="Material">
-                <Facts items={[
-                  ["Dataset", data ? <Link key="d" className="link" href={`${root}/datasets`}>{data.name}</Link> : "Not attached"],
-                  ...(data ? ([["Size", `${data.rows.toLocaleString("en-US")} rows, ${data.columns} columns`], ["Leakage warnings", data.warnings ? <Status key="w" plain state="WARNING" label={String(data.warnings)} /> : "None"]] as [string, React.ReactNode][]) : []),
-                  ["Code", repo ? <Link key="r" className="link" href={`${root}/repository`}>{repo.name}{repo.commit ? ` @ ${repo.commit.slice(0, 7)}` : ""}</Link> : "Not attached"],
-                  ...(repo ? ([["Differences from the paper", repo.mismatches ? <Status key="m" plain state="MISMATCH" label={String(repo.mismatches)} /> : "None found"]] as [string, React.ReactNode][]) : []),
-                  ["Experiments", o.counts.experiments ?? 0],
-                ]} />
-              </Panel>
-              {o.project.objective && paper ? <Panel title="Objective"><p className="text-mist">{o.project.objective}</p></Panel> : null}
+        <div className="flex flex-col gap-4">
+          {next ? <Notice tone={next.state === "problem" ? "bad" : "ask"} title={`Next: ${next.label}`} action={<LinkButton small tone="primary" href={next.link} icon={ArrowRight}>Open</LinkButton>}>{next.detail}</Notice> : null}
+          {/* On a phone the numbers come first and the decision closes the page, as on the design board. */}
+          <div className={cx("grid gap-4 max-sm:contents sm:grid-cols-4", wide)}>
+            <Verdict className={cx("max-sm:order-3 sm:col-span-4", cards.length > 0 && "xl:col-span-1")} outcome={v?.outcome} text={v ? v.rationale : "A decision follows from the first completed experiment."} />
+            <div className="contents max-sm:order-1 max-sm:grid max-sm:grid-cols-2 max-sm:gap-3">
+              {cards.map((c) => <MetricCard key={c.metric} c={c} />)}
+              {first ? <div className={cx("[&>section]:h-full", cards.length % 2 === 0 && "max-sm:col-span-2", cards.length === 4 && "max-xl:sm:col-span-4", cards.length === 2 && "max-xl:sm:col-span-2", cards.length === 1 && "max-xl:sm:col-span-3")}><ConfidenceCard c={first} /></div> : null}
             </div>
           </div>
-        </>
+          <div className="grid gap-4 max-sm:contents xl:grid-cols-[minmax(0,1fr)_minmax(0,2.55fr)]">
+            <div className="max-xl:order-2 max-sm:!order-6 [&>section]:h-full"><Summary paper={paper} board={board} root={root} v={v} /></div>
+            <div className="flex min-w-0 flex-col gap-4 max-sm:contents">
+              <div className="max-sm:order-2"><Workflow stages={o.workflow as unknown as Stage[]} logs={last ? `${root}/experiments/${v?.experiment_id ?? last.id}` : undefined} /></div>
+              <div className="grid min-w-0 flex-1 gap-4 max-sm:order-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)] [&>section]:h-full"><PairedBars rows={v?.comparisons ?? []} /><Checks v={v} root={root} /></div>
+            </div>
+          </div>
+          {other.length ? <div className="max-sm:order-6"><Panel title="Results on their own scale"><MetricComparison rows={other} /></Panel></div> : null}
+          <div className="grid gap-4 max-sm:order-7 lg:grid-cols-12 2xl:grid-cols-24 [&>div]:min-w-0 [&>div>section]:h-full">
+            <div className="lg:col-span-5 2xl:col-span-9 2xl:row-span-2"><Wheel name={o.project.name} items={spokes(board, paper, v, root)} root={root} /></div>
+            <div className="lg:col-span-7 2xl:col-span-15"><Methodology board={board} root={root} /></div>
+            <div className="lg:col-span-4 2xl:col-span-8"><Provenance d={board.dataset} root={root} /></div>
+            <div className="lg:col-span-4 2xl:col-span-7"><Code r={board.repository} root={root} /></div>
+            <div className="lg:col-span-7 2xl:col-span-10"><Runs list={experiments.data ?? []} root={root} current={v?.experiment_id} /></div>
+            <div className="lg:col-span-5 2xl:col-span-8"><Density c={first} /></div>
+            <div className="max-2xl:lg:order-first max-2xl:lg:col-start-9 max-2xl:lg:col-end-13 max-2xl:lg:row-start-2 lg:col-span-4 2xl:col-span-6"><Trail events={board.events} root={root} /></div>
+          </div>
+          {v ? <LinkButton tone="primary" icon={FileText} className="order-4 w-full sm:hidden" href={`${root}/reports`}>View Full Report</LinkButton> : null}
+        </div>
       );
     }}</Load>
   );

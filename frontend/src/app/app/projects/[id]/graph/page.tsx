@@ -4,9 +4,11 @@ import { Background, Controls, Handle, Panel as Overlay, Position, ReactFlow, ty
 import { Beaker, BookOpen, Boxes, Columns3, Database, Dumbbell, FileCheck2, FlaskConical, GitBranch, HardDrive, MessageSquareQuote, Ruler, Scissors, Settings2, Target, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { spokes, Wheel, type Decision } from "@/components/board";
 import { cx, Empty, Facts, Input, Load, PageHeader, Panel, Select, Status, Table } from "@/components/ui";
 import type { S } from "@/lib/api";
+import type { Board } from "@/lib/board";
 import { words } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 
@@ -14,15 +16,17 @@ type G = { id: string; kind: string; label: string; detail: string; state: strin
 type E = { id: string; source: string; target: string; relation: string; state: string };
 
 const icons: Record<string, LucideIcon> = { paper: BookOpen, claim: MessageSquareQuote, methodology: Beaker, dataset: Database, features: Columns3, split: Scissors, training: Dumbbell, model: Boxes, file: HardDrive, repository: GitBranch, execution: FlaskConical, metric: Ruler, published: Target, reproduced: FileCheck2 };
-const measured = new Set(["file", "repository", "execution", "reproduced"]);
+const teal = new Set(["dataset", "model", "file", "repository", "execution", "metric", "reproduced"]);
+const amber = new Set(["methodology", "features", "preprocessing", "hyperparameters", "split", "training"]);
+const tone = (kind: string) => (teal.has(kind) ? "text-teal border-teal/70" : amber.has(kind) ? "text-amber border-amber/70" : "text-coral border-coral/70");
 
 function Card({ data, selected }: NodeProps<Node<{ item: G; flagged: boolean }>>) {
   const { item, flagged } = data;
   const Icon = icons[item.kind] ?? Settings2;
   return (
-    <div className={cx("w-56 rounded-lg border bg-surface px-3 py-2.5 text-left", selected ? "selected" : flagged ? "border-bad" : item.state === "MISSING" ? "border-dashed border-line-strong" : "border-line-strong")}>
+    <div className={cx("w-56 rounded-[1.6rem] border-[1.5px] bg-surface px-4 py-2.5 text-left", selected ? "selected" : flagged ? "border-bad" : item.state === "MISSING" ? "border-dashed border-line-strong" : tone(item.kind).split(" ")[1])}>
       <Handle type="target" position={Position.Top} className="!border-0 !bg-transparent" />
-      <span className={cx("flex items-center gap-1.5 text-2xs", measured.has(item.kind) ? "text-blue" : "text-orange")}><Icon size={12} aria-hidden />{words(item.kind)}</span>
+      <span className={cx("flex items-center gap-1.5 text-2xs", tone(item.kind).split(" ")[0])}><Icon size={12} aria-hidden />{words(item.kind)}</span>
       <span className="mt-0.5 line-clamp-2 text-xs leading-snug font-medium text-ink">{item.label}</span>
       {flagged ? <span className="mt-1 block text-2xs font-medium text-bad">Contradiction</span> : item.state === "MISSING" ? <span className="mt-1 block text-2xs text-slate">Not described</span> : null}
       <Handle type="source" position={Position.Bottom} className="!border-0 !bg-transparent" />
@@ -48,7 +52,7 @@ function place(nodes: G[], edges: E[], flagged: Set<string>): Node<{ item: G; fl
   return [...rows].flatMap(([d, list]) => list.map((item, i) => ({ id: item.id, type: "card", position: { x: (i + (widest - list.length) / 2) * 244, y: d * 118 }, data: { item, flagged: flagged.has(item.id) } })));
 }
 
-function Graph({ g }: { g: S<"GraphOut"> }) {
+function Graph({ g, wheel }: { g: S<"GraphOut">; wheel: ReactNode }) {
   const nodes = g.nodes as unknown as G[];
   const edges = g.edges as unknown as E[];
   const issues = g.issues as unknown as { node: string; kind: string; text: string }[];
@@ -59,7 +63,7 @@ function Graph({ g }: { g: S<"GraphOut"> }) {
   const matches = (n: G) => (!kind || n.kind === kind) && `${n.label} ${n.detail} ${n.facts.map((f) => f.value).join(" ")}`.toLowerCase().includes(term.trim().toLowerCase());
   const filtered = nodes.filter(matches);
   const laid = useMemo(() => place(nodes, edges, new Set(issues.filter((i) => i.kind === "contradiction").map((i) => i.node))), [nodes, edges, issues]);
-  const lines = useMemo<Edge[]>(() => edges.map((e) => ({ id: e.id, source: e.source, target: e.target, label: open === e.source || open === e.target ? e.relation.replaceAll("_", " ") : undefined, animated: false, style: { stroke: e.state === "CONFLICT" ? "var(--bad)" : open === e.source || open === e.target ? "var(--violet)" : undefined, strokeWidth: open === e.source || open === e.target ? 2 : 1 }, labelStyle: { fill: "var(--mist)", fontSize: 11 }, labelBgStyle: { fill: "var(--void)" } })), [edges, open]);
+  const lines = useMemo<Edge[]>(() => edges.map((e) => ({ id: e.id, source: e.source, target: e.target, label: open === e.source || open === e.target ? e.relation.replaceAll("_", " ") : undefined, animated: false, style: { stroke: e.state === "CONFLICT" ? "var(--bad)" : open === e.source || open === e.target ? "var(--coral)" : undefined, strokeWidth: open === e.source || open === e.target ? 2 : 1 }, labelStyle: { fill: "var(--mist)", fontSize: 11 }, labelBgStyle: { fill: "var(--void)" } })), [edges, open]);
   const item = nodes.find((n) => n.id === open);
   const details = item ? (
     <>
@@ -71,8 +75,13 @@ function Graph({ g }: { g: S<"GraphOut"> }) {
     </>
   ) : null;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] [&>section]:h-full">
+          {wheel}
+          <Panel title="Needs attention">{issues.length ? <ul className="space-y-2.5">{issues.map((i, k) => <li key={k}><button type="button" className="text-left text-[0.8125rem] hover:underline" onClick={() => setOpen(i.node)}><Status plain state={i.kind === "contradiction" ? "CONFLICTING" : "MISSING"} label={words(i.kind)} /><span className="mt-0.5 block">{i.text}</span></button></li>)}</ul> : <p className="text-mist">No contradictions and no missing links.</p>}</Panel>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
+          <h2 className="mr-auto text-base font-semibold">Every part and link</h2>
           <Input type="search" aria-label="Search the graph" placeholder="Search names, values and quotes" className="!w-72 max-w-full" value={term} onChange={(e) => setTerm(e.target.value)} />
           <Select aria-label="Kind of part" className="!w-auto" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">Every kind</option>{kinds.map((k) => <option key={k} value={k}>{words(k)}</option>)}</Select>
           {term || kind ? <span aria-live="polite" className="text-[0.8125rem] text-slate">{filtered.length} of {nodes.length} parts</span> : null}
@@ -83,10 +92,7 @@ function Graph({ g }: { g: S<"GraphOut"> }) {
             {item ? <Overlay position="top-right" className="max-h-[70%] w-72 overflow-y-auto rounded-lg border border-line-strong bg-raised p-4 max-lg:!hidden">{details}</Overlay> : null}
           </ReactFlow>
         </div>
-        <div className="space-y-5">
-          <Panel title="Needs attention">{issues.length ? <ul className="space-y-2.5">{issues.map((i, k) => <li key={k}><button type="button" className="text-left text-[0.8125rem] hover:underline" onClick={() => setOpen(i.node)}><Status plain state={i.kind === "contradiction" ? "CONFLICTING" : "MISSING"} label={words(i.kind)} /><span className="mt-0.5 block">{i.text}</span></button></li>)}</ul> : <p className="text-mist">No contradictions and no missing links.</p>}</Panel>
-          {item ? <Panel title="Selected part" className="lg:hidden">{details}</Panel> : null}
-        </div>
+        {item ? <Panel title="Selected part" className="lg:hidden">{details}</Panel> : null}
         <Panel title="All parts" flush>
           <Table label="Parts of the graph" head={["Part", "Kind", "Detail", "State"]}>{filtered.map((n) => <tr key={n.id}><td><button type="button" className="link text-left font-medium" onClick={() => { setOpen(n.id); }}>{n.label}</button></td><td>{words(n.kind)}</td><td className="text-mist">{n.detail}</td><td>{n.state === "OK" ? "—" : <Status plain state={n.state === "CONFLICT" ? "CONFLICTING" : n.state} />}</td></tr>)}</Table>
         </Panel>
@@ -97,10 +103,11 @@ function Graph({ g }: { g: S<"GraphOut"> }) {
 export default function GraphPage() {
   const { id } = useParams<{ id: string }>();
   const query = useApi<S<"GraphOut">>(`/projects/${id}/graph`, { staleTime: 60_000 });
+  const o = useApi<S<"OverviewOut">>(`/projects/${id}/overview`, { staleTime: 4000 }).data;
   return (
     <>
-      <PageHeader title="Methodology graph" note="How the paper's claims connect to data, code, experiments and decisions." />
-      <Load query={query} rows={8}>{(g) => g.nodes.length > 1 ? <Graph g={g} /> : <Empty title="Nothing to connect yet">The graph grows as soon as a paper has been read.</Empty>}</Load>
+      <PageHeader title="Knowledge graph" note="How the paper's claims connect to data, code, experiments and decisions." />
+      <Load query={query} rows={8}>{(g) => g.nodes.length > 1 ? <Graph g={g} wheel={o ? <Wheel name={o.project.name} items={spokes(o.board as unknown as Board, o.paper as { title: string; authors: string[]; year: number | null } | null, o.latest_verification as Decision | null, `/app/projects/${id}`)} /> : null} /> : <Empty title="Nothing to connect yet">The graph grows as soon as a paper has been read.</Empty>}</Load>
     </>
   );
 }
