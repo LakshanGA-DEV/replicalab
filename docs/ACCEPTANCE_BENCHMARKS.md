@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | 1 | Complete journey in a browser | Playwright, demonstration study, Docker sandbox, SQLite and compose with PostgreSQL | Passes without script errors | Passed on both | One browser (Chromium) |
 | 2 | Pages without accessibility violations | axe-core, 31 pages, 4 combinations | 0 | 0 | Automatic rules only |
-| 3 | Pages without sideways scrolling | 1440, 834, 390 px | 0 | 0 | |
+| 3 | Pages without sideways scrolling | 1440, 834, 360 px | 0 | 0 | |
 | 4 | Stranger is refused on every project route | HTTP, list of routes from the application | 100% | 100% | |
 | 5 | Extraction on held-out documents, F1 | 6 synthetic documents, 67 values | 0.90 | 0.977 (first run 0.969) | Synthetic, same author, two answers corrected later |
 | 6 | Quotes exist in the document | The same | 100% | 52 of 52 | |

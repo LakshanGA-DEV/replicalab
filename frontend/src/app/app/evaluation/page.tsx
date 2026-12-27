@@ -24,7 +24,7 @@ function ExtractionResult({ all }: { all: B[] }) {
     <Panel title="Reading methodology from test documents" note={`${b.examples} documents, ${words(b.split).toLowerCase()} set, ${b.subject} ${b.subject_version}, ${when(b.created_at)}`} action={<Select aria-label="Evaluation" className="!h-8 !w-auto" value={b.id} onChange={(e) => setId(e.target.value)}>{all.map((x) => <option key={x.id} value={x.id}>{words(x.split)}, {when(x.created_at)}</option>)}</Select>}>
       <dl className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">{([["Precision", r.overall.precision, "Of the values found, how many are right"], ["Recall", r.overall.recall, "Of the values in the text, how many were found"], ["F1", r.overall.f1, "Both combined"], ["Numbers exactly right", r.numeric_accuracy, `${r.numeric_values} numbers`]] as const).map(([k, v, hint]) => <div key={k}><dt className="text-[0.8125rem] text-slate">{k}</dt><dd className="tnum font-display text-2xl font-semibold">{percent(v, 1)}</dd><dd className="text-xs text-slate">{hint}</dd></div>)}</dl>
       <Bars title="F1 for each kind of value" rows={Object.entries(r.groups).map(([k, g]) => ({ label: words(k), value: g.f1, hint: `${g.found} of ${g.expected} found` }))} format={(n) => percent(n, 1)} />
-      <div className="mt-5"><Facts columns={2} items={[["Quotes found word for word in the document", `${percent(r.quotes_in_document, 0)} of ${r.quotes}`], ["Titles correct", r.titles_correct], ["Contradictions recognised", r.conflicts_recognised]]} /></div>
+      <div className="mt-5"><Facts columns={2} items={[["Quotes found word for word", `${percent(r.quotes_in_document, 0)} of ${r.quotes}`], ["Titles correct", r.titles_correct], ["Contradictions recognised", r.conflicts_recognised]]} /></div>
       {errors.length ? <div className="-mx-5 mt-4"><Table label="Every error" head={["Document", "Field", "Error", "Expected", "Found"]}>{errors.map((e, i) => <tr key={i}><td className="font-mono text-xs">{e.document}</td><td>{e.field}</td><td>{words(e.kind)}</td><td>{value(e.expected)}</td><td>{value(e.found)}</td></tr>)}</Table></div> : null}
       <Limits list={b.limitations as string[]} />
     </Panel>
@@ -79,7 +79,7 @@ function DatasetResults({ b }: { b: B }) {
   const r = b.results as unknown as Injected;
   return (
     <Panel title="Noticing problems in datasets" note={`${r.overall.found} of ${r.overall.expected} problems noticed, ${r.overall.false_alarms} false alarms in ${r.overall.clean_checks} checks of untouched tables, ${when(b.created_at)}`}>
-      <div className="grid gap-x-10 md:grid-cols-2">{[0, 1].map((half) => { const rows = Object.entries(r.groups); const cut = Math.ceil(rows.length / 2); return <Facts key={half} items={rows.slice(half * cut, half * cut + cut).map(([k, g]) => [words(k), <span key={k} className={cx("tnum whitespace-nowrap", g.right < g.expected && "text-warn")}>{g.right} of {g.expected} tables</span>])} />; })}</div>
+      <div className="grid gap-x-10 md:grid-cols-2">{[0, 1].map((half) => { const rows = Object.entries(r.groups); const cut = Math.ceil(rows.length / 2); return <ul key={half} className="min-w-0">{rows.slice(half * cut, half * cut + cut).map(([k, g]) => <li key={k} className="flex items-baseline justify-between gap-4 border-b border-line py-2 text-[0.8125rem] last:border-0"><span className="min-w-0 text-mist">{words(k)}</span><span className={cx("tnum shrink-0", g.right < g.expected && "text-warn")}>{g.right} of {g.expected} tables</span></li>)}</ul>; })}</div>
       <Limits list={b.limitations as string[]} />
     </Panel>
   );

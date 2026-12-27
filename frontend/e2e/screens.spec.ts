@@ -3,7 +3,7 @@ import { accessible, noSidewaysScroll, watch } from "./helpers";
 
 /** Runs against the finished demonstration of `replicalab demo`. */
 const [email, password] = [process.env.DEMO_EMAIL ?? "demo@replicalab.example", process.env.DEMO_PASSWORD ?? ""];
-const sizes = { desktop: [1440, 900], tablet: [834, 1112], mobile: [390, 844] } as const;
+const sizes = { desktop: [1440, 900], tablet: [834, 1112], mobile: [360, 780] } as const;
 const global = ["/app", "/app/projects", "/app/projects/new", "/app/experiments", "/app/datasets", "/app/repositories", "/app/reports", "/app/evaluation", "/app/agents", "/app/usage", "/app/collaborators", "/app/settings"];
 const inside = ["", "/paper", "/methodology", "/graph", "/datasets", "/repository", "/experiments", "/experiments/new", "/verification", "/reports", "/audit", "/settings"];
 

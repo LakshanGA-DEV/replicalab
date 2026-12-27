@@ -50,6 +50,7 @@ The look of the interface is unchanged.
   a split column are refused with a clear message.
 - The same data file cannot be stored twice by leaving out its target.
 - The repository page showed "[object Object]" for missing parts.
+- The home page was two pixels too wide on phones with 360 px. The browser tests use this narrower size now.
 
 **Upgrade:** build the sandbox images again with `make images` (and `make image-torch`). There is no database migration.
 

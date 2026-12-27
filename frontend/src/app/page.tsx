@@ -35,7 +35,7 @@ export default function Landing() {
         <Logo line size={34} />
         <nav aria-label="Main" className="flex items-center gap-1 sm:gap-2">
           <LinkButton href="/login" tone="ghost" small>Sign in</LinkButton>
-          <LinkButton href="/register" tone="primary" small>Create account</LinkButton>
+          <LinkButton href="/register" tone="primary" small className="max-[380px]:hidden">Create account</LinkButton>
         </nav>
       </header>
       <main>
