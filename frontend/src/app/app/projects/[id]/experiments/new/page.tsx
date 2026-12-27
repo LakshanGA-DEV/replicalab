@@ -48,6 +48,10 @@ function Form({ project, draft, parent, dataset }: { project: string; draft: S<"
   const own = c.framework === "repository";
   const columns = (dataset.profile as unknown as { columns: { name: string }[] }).columns.map((x) => x.name);
   const set = (path: string, v: unknown) => setC((old) => put(old, path, v));
+  // Columns the dataset check warned about, unless they already serve to split the data.
+  const analysis = dataset.analysis as unknown as { identifier_columns?: string[]; checks?: { key: string; data: { columns?: { column: string }[] } }[] };
+  const leaks = analysis.checks?.find((x) => x.key === "target_leakage")?.data.columns?.map((x) => x.column) ?? [];
+  const risky = [...new Set([...leaks, ...(analysis.identifier_columns ?? [])])].filter((x) => columns.includes(x) && x !== c.target && !c.drop_columns.includes(x) && ![c.split.group_column, c.split.time_column, c.split.split_column].includes(x));
 
   const send = useSend(() => api<S<"ExperimentOut">>(`/projects/${project}/experiments`, { json: {
     name, change_note: note, parent_id: parent?.id ?? null, dataset_version_id: dataset.id, snapshot_id: own ? repo?.id : null, idempotency_key: key, limits,
@@ -118,6 +122,7 @@ function Form({ project, draft, parent, dataset }: { project: string; draft: S<"
             </Panel>
             <Panel title="Preprocessing" note="Fitted on training rows only.">
               <div className="grid gap-4 sm:grid-cols-3">{Pick("preprocessing.missing", "Missing values", ["none", "mean", "median", "most_frequent", "zero", "drop"])}{Pick("preprocessing.scaling", "Scaling", ["none", "standard", "minmax", "robust"])}{Pick("preprocessing.encoding", "Categories", ["one-hot", "ordinal", "none"])}</div>
+              {risky.length ? <div className="mt-4"><Notice title={risky.length === 1 ? "One column looks risky as an input" : `${risky.length} columns look risky as inputs`} action={<Button small onClick={() => set("drop_columns", [...c.drop_columns, ...risky])}>Leave {risky.length === 1 ? "it" : "them"} out</Button>}>{risky.slice(0, 6).map((x) => `${x} (${leaks.includes(x) ? "predicts the target alone" : "identifies a record"})`).join(", ")}{risky.length > 6 ? ` and ${risky.length - 6} more` : ""}. A model can score well with them without learning anything useful. Keep them only if the paper uses them.</Notice></div> : null}
               <fieldset className="mt-4"><legend className="mb-1.5 text-[0.8125rem] font-medium">Columns to leave out</legend><details open={columns.length <= 20 || undefined}><summary className={cx("link w-max cursor-pointer text-[0.8125rem]", columns.length <= 20 && "sr-only")}>{c.drop_columns.length ? `${c.drop_columns.length} of ${columns.length - 1} left out` : `All ${columns.length - 1} columns are used`}</summary><div className="mt-2 grid max-h-64 grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-2 overflow-y-auto">{columns.filter((x) => x !== c.target).map((x) => <Checkbox key={x} label={x} checked={c.drop_columns.includes(x)} onChange={(e) => set("drop_columns", e.target.checked ? [...c.drop_columns, x] : c.drop_columns.filter((d) => d !== x))} />)}</div></details></fieldset>
             </Panel>
             {c.framework === "sklearn" ? (

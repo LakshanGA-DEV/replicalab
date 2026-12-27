@@ -63,20 +63,21 @@ def lease(
         Job.state == JobState.QUEUED,
         and_(Job.state == JobState.LEASED, Job.lease_until < now),
     )
-    candidates = db.scalars(
-        select(Job)
-        .where(available, Job.queue.in_(queues), Job.not_before <= now)
+    waiting = db.execute(
+        select(Job.id, Job.needs)
+        .where(available, Job.queue.in_(queues), Job.not_before <= now, Job.attempts < Job.max_attempts)
         .order_by(Job.priority.desc(), Job.created_at)
-        .limit(20)
-        .with_for_update(skip_locked=True)
-    ).all()
-    for job in candidates:
-        if any(float(v) > float(capacity.get(k, 0)) for k, v in job.needs.items()):
-            continue
-        if job.attempts >= job.max_attempts:
-            job.state = JobState.FAILED
-            job.error = job.error or "The worker stopped responding on every attempt."
-            job.finished_at = now
+    ).all()  # fmt: skip
+    # Jobs that are too big for this worker must not hide the smaller ones behind them.
+    fitting = [
+        i for i, needs in waiting
+        if all(float(v) <= float(capacity.get(k, 0)) for k, v in needs.items())
+    ]  # fmt: skip
+    for job_id in fitting[:20]:
+        job = db.scalar(
+            select(Job).where(Job.id == job_id, available).with_for_update(skip_locked=True)
+        )
+        if job is None:
             continue
         # The guarded UPDATE also makes the claim safe on SQLite, which has no row locks.
         claimed = db.execute(
@@ -94,6 +95,21 @@ def lease(
             db.refresh(job)
             return job
     return None
+
+
+def give_up(db: Session, queues: list[str]) -> list[Job]:
+    """Jobs whose worker died on every attempt. The caller tells the records they belong to."""
+    lost = db.scalars(
+        select(Job)
+        .where(
+            Job.state == JobState.LEASED, Job.lease_until < utcnow(), Job.queue.in_(queues),
+            Job.attempts >= Job.max_attempts,
+        )
+        .with_for_update(skip_locked=True)
+    ).all()  # fmt: skip
+    for job in lost:
+        finish(db, job, JobState.FAILED, job.error or "The worker stopped on every attempt.")
+    return list(lost)
 
 
 def renew(db: Session, job_id: str, worker: str, seconds: int) -> bool:

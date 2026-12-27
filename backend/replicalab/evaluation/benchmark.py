@@ -7,10 +7,11 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from replicalab.artifacts.datasets import ANALYZER
 from replicalab.core.config import get_settings
 from replicalab.core.enums import EvidenceState as S
 from replicalab.demo.pdf_builder import build
-from replicalab.evaluation import scenarios
+from replicalab.evaluation import dataset_problems, scenarios
 from replicalab.evaluation.corpus import DOCUMENTS, VERSION, Document
 from replicalab.extraction import rules
 from replicalab.ingestion import pdf
@@ -161,6 +162,7 @@ def extraction(split: str) -> dict[str, Any]:
 def run_all(split: str, save: bool = True) -> dict[str, Any]:
     found = extraction(split)
     decided = scenarios.run()
+    checked = dataset_problems.run()
     if save:
         from replicalab.db.models import BenchmarkRun
         from replicalab.db.session import session_scope
@@ -173,4 +175,7 @@ def run_all(split: str, save: bool = True) -> dict[str, Any]:
             db.add(BenchmarkRun(benchmark="Reproduction decisions", benchmark_version=scenarios.VERSION, split="controlled", subject="Verification engine",
                                 subject_version=ENGINE_VERSION, examples=decided["examples"], results=decided["results"], errors=decided["errors"],
                                 limitations=scenarios.LIMITATIONS))  # fmt: skip
-    return {"extraction": found, "decisions": decided}
+            db.add(BenchmarkRun(benchmark="Dataset problems", benchmark_version=dataset_problems.VERSION, split="injected", subject="Dataset checks",
+                                subject_version=ANALYZER, examples=checked["examples"], results=checked["results"], errors=checked["errors"],
+                                limitations=dataset_problems.LIMITATIONS))  # fmt: skip
+    return {"extraction": found, "decisions": decided, "datasets": checked}

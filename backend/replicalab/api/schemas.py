@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from replicalab.planning.config import MetricTarget
+
 J = dict[str, Any]
 ProjectRole = Literal["OWNER", "ADMINISTRATOR", "RESEARCHER", "REVIEWER", "VIEWER"]
 
@@ -389,6 +391,12 @@ class FieldChange(Write):
     explanation: str = Field(default="", max_length=2000)
 
 
+class RunsIn(Write):
+    """Targets of a protocol that is still being written."""
+
+    metrics: list[MetricTarget] = Field(min_length=1, max_length=50)
+
+
 class ResultIn(Write):
     id: str | None = None
     metric: str = Field(max_length=40)
@@ -482,6 +490,10 @@ class LibraryItem(BaseModel):
 
 class RepositoryIn(Write):
     url: str = Field(min_length=5, max_length=500)
+
+
+class AdoptIn(Write):
+    keys: list[str] = Field(min_length=1, max_length=50)
 
 
 class SnapshotOut(BaseModel):

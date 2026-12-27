@@ -26,15 +26,15 @@ from replicalab.providers.research import ARXIV
 
 HERE = Path(__file__).parent
 SOURCE = Endpoint("PMLR", ("raw.githubusercontent.com",))
-SPLITS = ("held-out", "fresh", "landmark")
+SPLITS = ("held-out", "fresh", "landmark", "fresh-2", "fresh-3")
 SETTINGS = ("optimizer", "learning_rate", "batch_size", "epochs", "train_fraction",
             "validation_fraction", "test_fraction", "cross_validation", "run_count", "framework")  # fmt: skip
 
 LIMITATIONS = [
     "Only the first run is a fair estimate for papers nobody has looked at. The errors it showed were then used to improve the rules.",
-    "23 machine learning papers: 20 drawn at random with one results table each, and 3 well-known ones with all results tables. Papers of other fields and journals can look very different.",
+    "47 machine learning papers: 44 drawn at random, with one or more results tables each, and 3 well-known ones with all results tables. Papers of other fields and journals can look very different.",
     "The expected values were written down once and not checked by a second person.",
-    "Tables with several values in one cell, rotated labels and values shown only in figures are often missed.",
+    "Tables with merged headings or an unusual layout can still be missed, and values shown only in figures always are.",
 ]  # fmt: skip
 
 

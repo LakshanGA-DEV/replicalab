@@ -3,21 +3,77 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from replicalab.core.config import get_settings
 from replicalab.core.enums import EvidenceState as S
 from replicalab.extraction.catalogue import HYPERPARAMETER_PREFIX
 from replicalab.planning.config import (
+    CLASSIFIERS_ONLY,
+    LIBRARY_DEFAULTS,
     MODEL_PARAMETERS,
     NETWORKS,
+    REGRESSORS_ONLY,
     TRAINING_NAMES,
     ExperimentConfig,
     Limits,
+    ModelConfig,
+    PreprocessingConfig,
+    SplitConfig,
+    TrainingConfig,
 )
 
 PLANNER = "experiment-planner/2"
 _NAMES = {"hidden_layers": "hidden_layer_sizes"}
+_SECTIONS: dict[str, type[BaseModel]] = {
+    "split": SplitConfig, "preprocessing": PreprocessingConfig, "training": TrainingConfig,
+}  # fmt: skip
+
+
+def _fits(path: str, value: Any) -> bool:
+    """Whether the configuration accepts this value on its own."""
+    section, _, name = path.partition(".")
+    if section not in _SECTIONS:
+        return True
+    if name == "hidden_layers" and not all(type(v) is int and 1 <= v <= 4096 for v in value):
+        return False
+    field = _SECTIONS[section].model_fields[name]
+    kind: Any = field.annotation
+    for rule in field.metadata:
+        kind = Annotated[kind, rule]
+    try:
+        TypeAdapter(kind).validate_python(value)
+    except ValidationError:
+        return False
+    return True
+
+
+def _whole(value: Any) -> int:
+    number = float(value)
+    if not number.is_integer():
+        raise ValueError("not a whole number")
+    return int(number)
+
+
+def _parameter(model: str, name: str, value: Any) -> Any:
+    """A paper's value in the form the model accepts, or None when the model cannot use it."""
+    kind = MODEL_PARAMETERS[model][name][0]
+    if isinstance(value, str) and kind == "choice":
+        value = value.lower()
+        if name == "max_features" and value == "auto":
+            value = "sqrt"  # The old name of the same setting for classifiers.
+    elif isinstance(value, int | float) and not isinstance(value, bool):
+        if kind == "float":
+            value = float(value)
+        elif kind == "int" and float(value).is_integer():
+            value = int(value)
+    try:
+        ModelConfig(name=model, parameters={name: value})
+    except ValidationError:
+        return None
+    return value
 
 
 def origin_of(field: dict[str, Any] | None) -> str:
@@ -37,12 +93,25 @@ def draft(
 
     def take(path: str, key: str, default: Any, convert: Any = None, why: str = "") -> Any:
         field = fields.get(key)
-        value = field.get("value") if field else None
+        stated = value = field.get("value") if field else None
         if value is not None and convert:
-            value = convert(value)
+            try:
+                value = convert(value)
+            except (TypeError, ValueError, OverflowError, AttributeError):
+                value = None
+        if value is not None and not _fits(path, value):
+            value = None
         if value is None:
-            origins[path] = {"origin": "DEFAULT", "value": default, "paper_value": None,
-                             "note": why or f"The paper does not state {_label(field, key)}."}  # fmt: skip
+            # One value the template cannot use must not stop the whole plan.
+            unusable = (
+                f"The paper gives {_shown(stated)} for {_label(field, key)}. The template cannot "
+                f"use it, so {_shown(default)} is used."
+            )
+            note = why or (
+                f"The paper does not state {_label(field, key)}." if stated is None else unusable
+            )
+            origins[path] = {"origin": "DEFAULT", "value": default, "paper_value": stated,
+                             "note": note}  # fmt: skip
             gaps.append(origins[path]["note"])
             value = default
         else:
@@ -76,12 +145,22 @@ def draft(
     folds = (fields.get("cross_validation") or {}).get("value")
     if folds:
         data["split"]["method"] = "cross_validation"
-        take("split.folds", "cross_validation", 5, int)
+        take("split.folds", "cross_validation", 5, _whole)
     else:
         take("split.test_fraction", "test_fraction", 0.2, float)
         validation = fields.get("validation_fraction") or {}
         if validation.get("value"):
             take("split.validation_fraction", "validation_fraction", 0.0, float)
+        shares = data["split"]
+        if shares["test_fraction"] + shares.get("validation_fraction", 0.0) >= 1:
+            note = "The stated shares leave no training data, so no validation part is held out."
+            shares["validation_fraction"] = 0.0
+            origins["split.validation_fraction"] |= {
+                "origin": "DEFAULT",
+                "value": 0.0,
+                "note": note,
+            }
+            gaps.append(note)
     take(
         "split.stratified", "stratified", False, bool,
         "The paper does not say whether the split is stratified.",
@@ -96,7 +175,8 @@ def draft(
         take(
             "preprocessing.missing", "missing_values", "median" if has_missing else "none",
             lambda v: v if v in known else None,
-            "The data has missing values and the paper does not say how they were treated.",
+            "" if treatment
+            else "The data has missing values and the paper does not say how they were treated.",
         )  # fmt: skip
     take("preprocessing.scaling", "normalization", "none",
          lambda v: v if v in {"none", "standard", "minmax", "robust"} else None)  # fmt: skip
@@ -110,7 +190,8 @@ def draft(
     network = deep or (model == "mlp" and "torch" in framework)
     data["framework"] = "pytorch" if network else "sklearn"
     fallback = "random_forest" if task == "classification" else "ridge"
-    supported = lambda v: v if v in MODEL_PARAMETERS else None
+    other_task = CLASSIFIERS_ONLY if task == "regression" else REGRESSORS_ONLY
+    supported = lambda v: v if v in MODEL_PARAMETERS and v not in other_task else None
     if deep:
         name = data["model"]["name"] = "mlp"  # Not used. The architecture below decides.
         take("training.architecture", "model", "mlp")
@@ -121,13 +202,15 @@ def draft(
     else:
         name = take(
             "model.name", "model", fallback, supported,
-            f"The paper's model ({str(model).replace('_', ' ')}) has no built-in template. Run the authors' code instead."
+            f"The paper's model ({str(model).replace('_', ' ')}) cannot be used for {task}. Check the target column."
+            if model in other_task
+            else f"The paper's model ({str(model).replace('_', ' ')}) has no built-in template. Run the authors' code instead."
             if model and model not in MODEL_PARAMETERS
             else "The paper does not name its model clearly.",
         )  # fmt: skip
     if network:
-        take("training.epochs", "epochs", 20, int)
-        take("training.batch_size", "batch_size", 32, int)
+        take("training.epochs", "epochs", 20, _whole)
+        take("training.batch_size", "batch_size", 32, _whole)
         take("training.learning_rate", "learning_rate", 1e-3, float)
         take("training.optimizer", "optimizer", "adam",
              lambda v: v.lower() if v.lower() in {"adam", "adamw", "sgd", "rmsprop"} else None)  # fmt: skip
@@ -137,7 +220,7 @@ def draft(
             if (fields.get(f"hp.{extra}") or {}).get("value") is not None:
                 take(f"training.{extra}", f"hp.{extra}", 0.0, float)
         if (fields.get("hp.warmup_steps") or {}).get("value"):
-            take("training.warmup_steps", "hp.warmup_steps", 0, int)
+            take("training.warmup_steps", "hp.warmup_steps", 0, _whole)
             data["training"]["schedule"] = "warmup"
         if deep:
             sizes = [("n_layers", 3, "number of layers"), ("hidden_size", 64, "width"),
@@ -146,7 +229,7 @@ def draft(
                 sizes.append(("n_heads", 4, "number of heads"))
             for stated, usual, words in sizes:
                 fields.setdefault(f"hp.{stated}", {"label": words})
-                take(f"training.{TRAINING_NAMES[stated]}", f"hp.{stated}", usual, int)
+                take(f"training.{TRAINING_NAMES[stated]}", f"hp.{stated}", usual, _whole)
             if (
                 data["training"].get("heads")
                 and data["training"]["width"] % data["training"]["heads"]
@@ -174,8 +257,26 @@ def draft(
                 if field.get("explanation") and field.get("state") != "MISSING":
                     gaps.append(f"{short}: {field['explanation']}")
                 continue
-            value = field["value"]
-            parameters[short] = float(value) if accepted[short][0] == "float" else value
+            standard = LIBRARY_DEFAULTS.get(name, {}).get(short)
+            value = _parameter(name, short, field["value"])
+            if value is None and str(field["value"]).lower() == str(standard).lower():
+                origins[f"model.parameters.{short}"] = {
+                    "origin": origin_of(field), "value": None,
+                    "paper_value": field.get("paper_value"),
+                    "note": f"{standard} is what scikit-learn uses on its own.",
+                }  # fmt: skip
+                continue
+            if value is None:
+                note = (
+                    f"The paper gives {_shown(field['value'])} for {short}. The template cannot use "
+                    f"it, so the scikit-learn default{_standard(name, short)} is used."
+                )
+                origins[f"model.parameters.{short}"] = {
+                    "origin": "DEFAULT", "value": None, "paper_value": field["value"], "note": note,
+                }  # fmt: skip
+                gaps.append(note)
+                continue
+            parameters[short] = value
             origins[f"model.parameters.{short}"] = {
                 "origin": origin_of(field), "value": parameters[short],
                 "paper_value": field.get("paper_value"), "note": field.get("explanation", ""),
@@ -183,20 +284,24 @@ def draft(
         core = [p for p in ("n_estimators", "max_depth", "C", "n_neighbors", "alpha",
                             "hidden_layer_sizes") if p in accepted]  # fmt: skip
         for p in core:
-            if p not in parameters:
-                note = f"The paper does not state {p}. The scikit-learn default is used."
+            if p not in parameters and f"model.parameters.{p}" not in origins:
+                note = f"The paper does not state {p}. The scikit-learn default{_standard(name, p)} is used."
                 origins[f"model.parameters.{p}"] = {
                     "origin": "DEFAULT", "value": None, "paper_value": None, "note": note,
                 }  # fmt: skip
                 gaps.append(note)
         data["model"]["parameters"] = parameters
 
-    seeds = (fields.get("seeds") or {}).get("value")
+    named = (fields.get("seeds") or {}).get("value")
+    seeds = list(dict.fromkeys(s for s in named if type(s) is int and 0 <= s < 2**32))[:50] \
+        if isinstance(named, list) else []  # fmt: skip
+    if named and seeds != named:
+        gaps.append("Seeds that repeat, are out of range or come after the first 50 are left out.")
     runs = (fields.get("run_count") or {}).get("value") or 0
-    if seeds and len(seeds) >= 3:
-        take("seeds", "seeds", [0], list)
+    if len(seeds) >= 3:
+        take("seeds", "seeds", [0], lambda _: seeds)
     else:
-        start = list(seeds or [])
+        start = list(seeds)
         wanted = max(5, min(int(runs), 50))
         unused = (s for s in range(1000) if s not in start)
         chosen = start + [next(unused) for _ in range(wanted - len(start))]
@@ -207,10 +312,23 @@ def draft(
             else f"The paper does not state its seeds. Seeds 0 to {wanted - 1} are used."
         )
         data["seeds"] = chosen
-        origins["seeds"] = {"origin": "DEFAULT", "value": chosen, "paper_value": seeds,
+        origins["seeds"] = {"origin": "DEFAULT", "value": chosen, "paper_value": named or None,
                             "note": note}  # fmt: skip
         gaps.append(note)
     return ExperimentConfig.model_validate(data), origins, gaps
+
+
+def _shown(value: Any) -> str:
+    return ", ".join(map(str, value)) if isinstance(value, list | tuple) else str(value)
+
+
+def _standard(model: str, parameter: str) -> str:
+    """The library's own value in brackets, so nobody has to look it up."""
+    known = LIBRARY_DEFAULTS.get(model, {})
+    if parameter not in known:
+        return ""
+    value = known[parameter]
+    return f" ({'no limit' if value is None else _shown(value)})"
 
 
 def _label(field: dict[str, Any] | None, key: str) -> str:
@@ -348,6 +466,22 @@ def estimate(config: ExperimentConfig, rows: int, columns: int, bytes_: int) -> 
     }
 
 
+def _class_checks(add: Any, config: ExperimentConfig, shares: list[dict[str, Any]]) -> None:
+    labels = [c["label"] for c in shares]
+    if len(labels) == 2 and config.positive_label is not None:
+        known = config.positive_label in labels
+        add("positive_class", "Positive class", known,
+            f"{config.positive_label} is the positive class." if known
+            else f"{config.positive_label} is not one of the classes {' and '.join(labels)}.")  # fmt: skip
+    if config.split.stratified and config.split.method in {"holdout", "cross_validation"}:
+        smallest = min(shares, key=lambda c: c["count"])
+        need = config.split.folds if config.split.method == "cross_validation" else 2
+        if smallest["count"] < need:
+            add("small_class", "Smallest class", False,
+                f"The class {smallest['label']} has {smallest['count']} rows. A stratified split "
+                f"needs at least {need}.")  # fmt: skip
+
+
 def preflight(
     config: ExperimentConfig,
     limits: Limits,
@@ -358,6 +492,7 @@ def preflight(
     archive_ok: bool,
     est: dict[str, Any],
     workers: list[dict[str, Any]],
+    analysis: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     checks: list[dict[str, Any]] = []
 
@@ -386,7 +521,29 @@ def preflight(
             ok = 2 <= t["unique"] <= 200
             add("target_type", "Target classes", ok, f"The target has {t['unique']} classes."
                 + ("" if ok else " Classification needs 2 to 200."))  # fmt: skip
+            shares = (analysis or {}).get("class_distribution") or []
+            if ok and shares and (analysis or {}).get("target") == config.target:
+                _class_checks(add, config, shares)
+        gaps = [
+            c for c in named[1 + len(config.drop_columns) :] if columns.get(c, {}).get("missing")
+        ]
+        if gaps:
+            add("split_column", "Split column", False,
+                f"{', '.join(gaps)} has empty cells, so these rows belong to no part of the split.")  # fmt: skip
         used = [c for n, c in columns.items() if n != config.target and n not in named]
+        ids = [
+            c["name"] for c in used if c["name"] in (analysis or {}).get("identifier_columns", [])
+        ]
+        if ids:
+            add("identifiers", "Identifier columns", False,
+                f"{', '.join(ids[:5])} looks like an identifier and is used as an input. The model can "
+                "memorise it. Leave it out unless the paper uses it.", blocks=False)  # fmt: skip
+        if config.preprocessing.encoding == "one-hot":
+            wide = sum(c["unique"] for c in used if c["kind"] != "numeric")
+            if wide > 2000:
+                add("wide_encoding", "Text columns", False,
+                    f"One-hot encoding turns the text columns into about {wide} inputs. Leave out "
+                    "free text and names, or use ordinal encoding.", blocks=False)  # fmt: skip
         holes = sum(c["missing"] for c in used)
         if holes and config.preprocessing.missing == "none":
             tolerant = config.framework == "sklearn" and config.model.name in {

@@ -148,7 +148,7 @@ def audit(a: AuditInput) -> AuditReport:
             stored = (r["metrics"].get(metric) or {}).get("value")
             try:
                 own = recompute(r, metric, a.positive_label, a.task)
-            except (ValueError, KeyError):
+            except (ValueError, KeyError, ArithmeticError):
                 own = None
             if own is None:
                 unbacked += stored is not None
@@ -166,11 +166,12 @@ def audit(a: AuditInput) -> AuditReport:
         listed = [p for p in a.published if p["metric"] == target["published_metric"]
                   and abs(p["value"] - target["published_value"]) <= 1e-9 * max(1, abs(p["value"]))]  # fmt: skip
         same_metric = target["published_metric"] == metric
-        if mean is None or not listed or not same_metric:
+        enough = len(values) >= a.protocol.get("required_runs", 1)
+        if mean is None or not listed or not same_metric or not enough:
             decisions.append((required, None))
             if shown and shown["state"] in {"PASSED", "FAILED"}:
                 note("problem", f"{metric} was judged without a basis",
-                     "There is no comparable published value or no reproduced value.")  # fmt: skip
+                     "There is no comparable published value, or too few runs have a value.")  # fmt: skip
             continue
         margin = target["tolerance"]
         if target["tolerance_kind"] == "relative":

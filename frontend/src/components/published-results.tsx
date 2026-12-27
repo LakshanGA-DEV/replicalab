@@ -1,9 +1,10 @@
 "use client";
 
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Download, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Checkbox, Dialog, Empty, Field, IconButton, Input, Notice, Num, Panel, Select, Table, Tag } from "@/components/ui";
 import type { S } from "@/lib/api";
+import { download, toCsv } from "@/lib/csv";
 import { compact, metric, words } from "@/lib/format";
 import { useMetrics } from "@/lib/hooks";
 import { sameTargets, search, toggleTarget, UNCLEAR } from "@/lib/results";
@@ -37,8 +38,12 @@ export function PublishedResults({ project, results, editable, busy, save, edit 
   const changed = !sameTargets(chosen, saved);
   const datasets = results.some((r) => r.dataset);
   const splits = results.some((r) => r.split);
+  const saveCsv = () => download("published-results.csv", toCsv(
+    ["metric", "value", "as printed", "spread", "kind of spread", "model", "dataset", "split", "page", "source", "target"],
+    found.map((r) => [r.metric, r.value, r.reported_text, r.spread, r.spread_kind, r.model, r.dataset, r.split, r.evidence?.page, r.evidence?.location, r.is_primary ? "yes" : ""]),
+  ));
   return (
-    <Panel title="Published results" flush action={editable ? <Button small icon={Pencil} onClick={edit}>Edit</Button> : null}
+    <Panel title="Published results" flush action={results.length ? <span className="flex gap-2"><Button small tone="ghost" icon={Download} onClick={saveCsv}>CSV</Button>{editable ? <Button small icon={Pencil} onClick={edit}>Edit</Button> : null}</span> : editable ? <Button small icon={Pencil} onClick={edit}>Edit</Button> : null}
       note={!results.length ? undefined : editable ? "Tick the numbers to reproduce, one for each metric. The experiment is compared with them." : "The experiment is compared with the targets."}>
       {!results.length ? <Empty title="No published results found" action={editable ? <Button onClick={edit}>Enter them by hand</Button> : null}>Without a published number there is nothing to compare with. Enter the values you want to reproduce.</Empty> : (
         <>

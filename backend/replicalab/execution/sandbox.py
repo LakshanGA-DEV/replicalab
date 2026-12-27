@@ -113,7 +113,7 @@ def _supervise(
         if stream == "stdout" and line.startswith("@@usage "):
             try:
                 usage.update(json.loads(line.removeprefix("@@usage ")))
-            except ValueError:
+            except (ValueError, TypeError, RecursionError):
                 pass
             return
         on_line(stream, line)
@@ -162,7 +162,9 @@ def _supervise(
     ceiling = wall * spec.limits.cpus
     cpu = usage.get("cpu_seconds")
     # The sandbox reports its own CPU time, so the figure is capped at what was possible.
-    measured = isinstance(cpu, int | float) and cpu >= 0
+    measured = isinstance(cpu, int | float) and 0 <= cpu < 1e12
+    peak = usage.get("peak_memory_mb")
+    peak = peak if isinstance(peak, int | float) and 0 <= peak < 1e9 else None
     return RunResult(
         process.returncode,
         reason,
@@ -173,7 +175,7 @@ def _supervise(
             "wall_seconds": round(wall, 3),
             "cpu_seconds": round(min(float(cpu), ceiling) if measured else ceiling, 3),  # type: ignore[arg-type]
             "cpu_source": "reported by the run" if measured else "upper bound from wall time",
-            "peak_memory_mb": usage.get("peak_memory_mb"),
+            "peak_memory_mb": peak,
             "output_bytes": tree_size(spec.output_dir),
         },
     )

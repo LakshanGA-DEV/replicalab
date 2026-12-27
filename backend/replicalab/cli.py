@@ -154,17 +154,18 @@ def _evaluate(a: argparse.Namespace) -> None:
     from replicalab.evaluation import benchmark
 
     migrate()
-    if a.split == "papers":
+    if a.split in {"papers", "repositories"}:
         from replicalab.core.errors import AppError
-        from replicalab.evaluation import real_papers
+        from replicalab.evaluation import real_papers, real_repositories
 
+        measure = real_papers.run_all if a.split == "papers" else real_repositories.run_all
         folder = Path(a.folder) if a.folder else None
         if folder:
             folder.mkdir(parents=True, exist_ok=True)
         try:
-            print(json.dumps(real_papers.run_all(folder, save=not a.dry_run), indent=2))
+            print(json.dumps(measure(folder, save=not a.dry_run), indent=2))
         except AppError as exc:
-            sys.exit(f"The published papers could not be read: {exc.message}")
+            sys.exit(f"The published {a.split} could not be read: {exc.message}")
         return
     print(json.dumps(benchmark.run_all(a.split, save=not a.dry_run), indent=2))
 
@@ -219,9 +220,9 @@ def main(argv: list[str] | None = None) -> None:
     e = sub.add_parser("evaluate", help="Measure extraction and decision quality")
     e.add_argument(
         "--split",
-        choices=["development", "held-out", "papers"],
+        choices=["development", "held-out", "papers", "repositories"],
         default="development",
-        help="papers: 20 publications, downloaded from their publisher",
+        help="papers and repositories are downloaded from their publishers",
     )
     e.add_argument("--folder", default="", help="Keep the downloaded papers here")
     e.add_argument("--dry-run", action="store_true", help="Do not store the results")

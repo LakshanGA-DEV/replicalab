@@ -1,13 +1,13 @@
 # Gap analysis
 
 The repository was empty at the start, so every requirement began as "not implemented". This page
-lists the gaps that remain after version 1.2.0. The finished parts are in the
+lists the gaps that remain after version 1.3.0. The finished parts are in the
 [traceability matrix](REPLICALAB_MASTER_REQUIREMENTS_TRACEABILITY.md).
 
 | Gap | Exists today | Consequence | How to close it | Test and acceptance | Priority |
 |---|---|---|---|---|---|
-| Papers from other fields, second annotation | 23 machine learning papers, annotated once | Accuracy in medicine or engineering is unknown | Two annotators, 20 more papers, `papers.yaml` holds the format | First-run scores, agreement of the annotators | 1 |
-| Results that are still missed | Tables with and without borders. First run on new papers finds 42% to 59% of the values | Typing the rest by hand | Several values in one cell, rotated labels, symbols as headings | Recall in the first run on a new set | 1 |
+| Papers from other fields, second annotation | 47 machine learning papers, annotated once | Accuracy in medicine or engineering is unknown | Two annotators, 20 more papers from other fields, `papers.yaml` holds the format | First-run scores, agreement of the annotators | 1 |
+| Results that are still missed | Tables with and without borders. First run on 12 new papers: 79% right, 56% found | Checking every number, typing the rest by hand | Merged headings, grouped rows, symbols as headings | Precision of 90% in the first run on a new set | 1 |
 | Networks for images and text | Templates for tables, or the authors' script | ResNet or Transformer papers can only be tested in spirit | Loaders for images and token files, prediction formats for translation, GPU | A small published result is reproduced from its own data | 2 |
 | Live provider calls | Recorded answers | A change at a provider is noticed late | Small nightly check with real calls | All providers answer, failure is reported | 2 |
 | Test with people | Checklist and automatic checks | Unknown obstacles | Five people, plan in the [usability review](REPLICALAB_USABILITY_REVIEW.md) | Four of five finish | 2 |

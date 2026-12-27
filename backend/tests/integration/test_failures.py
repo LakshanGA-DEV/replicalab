@@ -270,6 +270,7 @@ def test_a_job_that_kills_every_worker_is_given_up(lab):
             job.lease_until = utcnow() - timedelta(seconds=1)
     with session_scope() as db:
         assert jobs.lease(db, "w3", ["processing"], 30, {}) is None
+        assert [j.dedupe_key for j in jobs.give_up(db, ["processing"])] == ["k"]
         assert db.scalars(select(Job)).one().state == "FAILED"
 
 
@@ -568,3 +569,46 @@ def test_production_settings_are_strict(monkeypatch):
         with pytest.raises(ValidationError):
             Settings(**(base | bad))
     assert get_settings().environment == "testing"
+
+
+def test_a_worker_that_dies_on_every_attempt_frees_the_experiment(lab):
+    exp = queued(lab)
+    with session_scope() as db:
+        job = db.scalars(select(Job).where(Job.subject_id == exp["id"])).one()
+        job.state, job.attempts = "LEASED", job.max_attempts
+        job.worker_id, job.lease_until = "gone", utcnow() - timedelta(seconds=1)
+    lab.work()
+    e = lab.ok("GET", f"/experiments/{exp['id']}")
+    assert e["state"] == "FAILED" and "every attempt" in e["state_reason"]
+
+
+def test_many_big_jobs_do_not_hide_a_small_one(lab):
+    with session_scope() as db:
+        for i in range(25):
+            jobs.enqueue(db, queue="processing", kind="paper.ingest", subject_id=f"b{i}", project_id=lab.id,
+                         dedupe_key=f"b{i}", needs={"cpus": 64})  # fmt: skip
+        jobs.enqueue(db, queue="processing", kind="paper.ingest", subject_id="s", project_id=lab.id,
+                     dedupe_key="s", needs={"cpus": 1})  # fmt: skip
+    with session_scope() as db:
+        assert jobs.lease(db, "w", ["processing"], 30, {"cpus": 2}).subject_id == "s"
+
+
+def test_the_same_file_twice_is_refused_without_a_target(lab):
+    lab.dataset(target="")
+    r = lab.ok("POST", "/datasets/upload", 409, files={"file": ("pump.csv", lab.files["csv"], "text/csv")},
+               data={"target": "", "license": "CC0-1.0"})  # fmt: skip
+    assert "already" in str(r).lower()
+
+
+def test_a_plan_cannot_be_approved_after_its_published_values_changed(lab):
+    data = lab.ready()
+    e = lab.experiment(data["id"])
+    m = lab.ok("GET", "/methodologies/latest")
+    keep = ("metric", "model", "dataset", "split", "is_primary")
+    results = [{k: r[k] for k in keep} | {"value": r["value"] / 2} for r in m["results"]]
+    lab.ok("POST", "/methodologies/revise", 201,
+           json={"base_id": m["id"], "changes": [], "note": "typing error", "results": results})  # fmt: skip
+    lab.approve()
+    r = lab.ok("POST", f"/experiments/{e['id']}/approve", 409,
+               json={"protocol_id": lab.protocol()["id"], "accept_cost": True})  # fmt: skip
+    assert r["error"]["code"] == "methodology_changed"

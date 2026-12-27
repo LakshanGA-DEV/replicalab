@@ -130,7 +130,8 @@ def _body(path):
         "protocols": {"definition": {}}, "reports": {"verification_id": zero}, "invitations": {"email": "a@b.org", "role": "VIEWER"},
         "{user_id}": {"role": "VIEWER"}, "comments": {"subject_type": "project", "subject_id": zero, "body": "x"},
         "reviews": {"reviewer_id": zero, "subject_type": "experiment", "subject_id": zero}, "{review_id}": {"decision": "APPROVED"},
-        "{project_id}": {"name": "x"},
+        "{project_id}": {"name": "x"}, "adopt": {"keys": ["seeds"]},
+        "runs": {"metrics": [{"metric": "accuracy", "published_metric": "accuracy", "published_value": 0.9, "tolerance": 0.1}]},
     }  # fmt: skip
     return table.get(path.rsplit("/", 1)[-1], {})
 

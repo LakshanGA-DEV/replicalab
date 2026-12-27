@@ -101,6 +101,12 @@ class WorkerProcess:
 
     def lease(self) -> Job | None:
         with session_scope() as db:
+            lost = jobs.give_up(db, self.queues)
+        for dead in lost:
+            # Without this the experiment or paper would look busy for ever.
+            log.error("job given up", extra={"fields": {"job": dead.id, "kind": dead.kind}})
+            self._report_failure(dead, AppError(dead.error))
+        with session_scope() as db:
             job = jobs.lease(db, self.name, self.queues, self.settings.lease_seconds, self._free())
             if job:
                 with self._lock:
@@ -148,7 +154,9 @@ class WorkerProcess:
                 executor.fail(job.subject_id, message)
             elif job.kind == "paper.ingest":
                 with session_scope() as db:
-                    papers.fail(db, job.subject_id, message)
+                    paper = db.get(Paper, job.subject_id)
+                    if paper and paper.state not in {"REVIEW_REQUIRED", "COMPLETED", "FAILED"}:
+                        papers.fail(db, job.subject_id, message)
         except AppError:
             log.warning("could not record the failure", extra={"fields": {"job": job.id}})
 

@@ -20,6 +20,9 @@ uv run replicalab demo --password "$DEMO_PASSWORD" > "$work/demo.json"
 uv run replicalab evaluate --split held-out > /dev/null
 export PAPER_WITH_MANY_RESULTS="$work/many.pdf"
 uv run python ../scripts/paper_with_many_results.py "$PAPER_WITH_MANY_RESULTS"
+export CODE_ARCHIVE="$work/code.zip"
+printf 'learning_rate = 0.03\nbatch_size = 64\nfor epoch in range(12):\n    loss.backward()\n' > "$work/train.py"
+(cd "$work" && python3 -m zipfile -c code.zip train.py)
 uv run replicalab serve > "$work/api.log" 2>&1 & pids+=($!)
 uv run replicalab worker > "$work/worker.log" 2>&1 & pids+=($!)
 cd "$root/frontend"

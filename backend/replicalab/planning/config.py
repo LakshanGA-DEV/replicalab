@@ -53,6 +53,23 @@ MODEL_PARAMETERS: dict[str, dict[str, tuple[str, Any, Any]]] = {
     },
 }
 
+# What scikit-learn uses when a parameter is left out. A test compares this table with the library.
+LIBRARY_DEFAULTS: dict[str, dict[str, Any]] = {
+    "logistic_regression": {"C": 1.0, "max_iter": 100},
+    "ridge": {"alpha": 1.0},
+    "random_forest": {"n_estimators": 100, "max_depth": None, "min_samples_split": 2,
+                      "min_samples_leaf": 1},
+    "extra_trees": {"n_estimators": 100, "max_depth": None, "min_samples_split": 2,
+                    "min_samples_leaf": 1},
+    "gradient_boosting": {"n_estimators": 100, "learning_rate": 0.1, "subsample": 1.0,
+                          "max_depth": 3, "min_samples_split": 2, "min_samples_leaf": 1},
+    "svm": {"C": 1.0, "kernel": "rbf", "gamma": "scale"},
+    "knn": {"n_neighbors": 5, "weights": "uniform"},
+    "decision_tree": {"max_depth": None, "min_samples_split": 2, "min_samples_leaf": 1},
+    "mlp": {"hidden_layer_sizes": [100], "alpha": 0.0001, "learning_rate_init": 0.001,
+            "max_iter": 200},
+}  # fmt: skip
+
 
 def model_options() -> dict[str, dict[str, dict[str, Any]]]:
     """The same table for the interface, so its form cannot drift from the validation."""

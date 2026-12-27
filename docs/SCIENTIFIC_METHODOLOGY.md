@@ -4,7 +4,7 @@
 
 1. A child process reads the PDF with a time limit of 120 s and a memory limit of 1 GB. It keeps
    pages, section titles, tables and captions. Pages with two columns are read column by column.
-2. The extractor (`rules-1.3.0`) looks for 37 methodology fields and named hyperparameters with fixed patterns in the sections
+2. The extractor (`rules-1.4.0`) looks for 37 methodology fields and named hyperparameters with fixed patterns in the sections
    where they belong. Each hit keeps the sentence, page and section.
 3. Results tables are read from the positions of the words, because most papers draw no borders. A number
    becomes a result only when the heading, the row label or the caption names its metric. Everything else
@@ -60,9 +60,9 @@ lists this as an open point, and it counts in the decision.
 
 | Check | Method | Can it prove absence? |
 |---|---|---|
-| Repeated records | Exact duplicates | Yes, for exact copies |
+| Repeated records | Exact duplicates, also when only a record number differs | Yes, for exact copies |
 | Conflicting labels | Equal inputs with different targets | Yes |
-| Target leakage | How well each single column predicts the target | No. Leakage over several columns is not found. |
+| Target leakage | How well each single column, or its empty cells, predicts the target: agreement of classes, or linear and rank correlation for numbers. A warning from 0.98, detected from 0.995. | No. Leakage over several columns is not found. |
 | Same entity on both sides | Repeated values in columns named like identifiers | No |
 | Future information | Date columns together with a random split | No |
 | Constant columns | Number of distinct values | Yes |

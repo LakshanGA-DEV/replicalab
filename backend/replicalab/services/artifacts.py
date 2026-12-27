@@ -18,6 +18,7 @@ from replicalab.core.storage import Storage
 from replicalab.db.models import (
     Dataset,
     DatasetVersion,
+    Methodology,
     Project,
     Repository,
     RepositorySnapshot,
@@ -72,17 +73,17 @@ def add_dataset(
                           is_synthetic=project.is_demo)  # fmt: skip
         db.add(dataset)
         db.flush()
+    frame = ds.load(Storage().path(digest), filename)
+    target = target.strip() or ds.guess_target(frame)
     same = db.scalar(
         select(DatasetVersion).where(
             DatasetVersion.dataset_id == dataset.id, DatasetVersion.digest == digest,
             DatasetVersion.target == target,
-        )
-    ) if target else None  # fmt: skip
+        ).limit(1)
+    )  # fmt: skip
     if same:
         raise Conflict("This exact file is already stored.", code="duplicate_dataset",
                        details={"dataset_id": dataset.id})  # fmt: skip
-    frame = ds.load(Storage().path(digest), filename)
-    target = target.strip() or ds.guess_target(frame)
     analysis = ds.analyze(frame, target)
     version = DatasetVersion(
         dataset_id=dataset.id,
@@ -227,10 +228,18 @@ def add_snapshot(
     return snapshot
 
 
+def _inspection(s: RepositorySnapshot) -> dict[str, Any]:
+    """The stored inspection never changes. One of an older release is made again for comparing."""
+    if s.inspection.get("inspector") == rp.INSPECTOR:
+        return s.inspection
+    return rp.inspect(Storage().path(s.archive_digest))
+
+
 def compare_snapshot(db: Session, snapshot_id: str) -> dict[str, Any]:
     s = get_snapshot(db, snapshot_id)
     m = papers.latest(db, s.repository.project_id)
-    s.comparison = rp.compare(s.inspection, papers.fields_of(m) if m else {}) | {
+    s.comparison = rp.compare(_inspection(s), papers.fields_of(m) if m else {}) | {
+        "inspector": rp.INSPECTOR,
         "methodology_id": m.id if m else None,
         "methodology_version": m.version if m else None,
     }
@@ -266,3 +275,35 @@ def refresh_comparisons(db: Session, project_id: str) -> None:
     for repo in db.scalars(select(Repository).where(Repository.project_id == project_id)):
         if repo.snapshots:
             compare_snapshot(db, repo.snapshots[-1].id)
+
+
+def adopt(
+    db: Session, project: Project, user: User, snapshot: RepositorySnapshot, keys: list[str]
+) -> Methodology:
+    """Fill gaps of the paper with what the authors' code does, and say where each value is from.
+
+    The values come from the stored inspection, never from the request, so a source cannot be made up.
+    """
+    base = papers.latest(db, project.id)
+    if base is None:
+        raise Conflict("Add a methodology first.", code="no_methodology")
+    rows = {r["key"]: r for r in rp.compare(_inspection(snapshot), papers.fields_of(base))["rows"]}
+    commit = f" at commit {snapshot.commit_sha[:10]}" if snapshot.commit_sha else ""
+    changes = []
+    for key in dict.fromkeys(keys):
+        row = rows.get(key)
+        if row is None or row["state"] != "CODE_ONLY" or isinstance(row["code"], list):
+            raise Conflict(
+                "Only a setting that the paper leaves open and the code sets to one value can be taken over.",
+                code="not_adoptable", details={"field": key},
+            )  # fmt: skip
+        e = row["evidence"][0]
+        changes.append({
+            "key": key, "value": [row["code"]] if key == "seeds" else row["code"],
+            "explanation": f"The paper leaves this open. The code of {snapshot.repository.name} uses it in "
+                           f"{e['file']}, line {e['line']}{commit}: {e['code']}",
+        })  # fmt: skip
+    m = papers.revise(db, base, user, changes=changes, results=None,
+                      note=f"Settings taken from the code of {snapshot.repository.name}")  # fmt: skip
+    refresh_comparisons(db, project.id)
+    return m

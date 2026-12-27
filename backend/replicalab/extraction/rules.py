@@ -15,9 +15,9 @@ from typing import Any
 
 from replicalab.core.enums import EvidenceState as S
 from replicalab.extraction.catalogue import FIELDS, HYPERPARAMETER_PREFIX
-from replicalab.extraction.results import metric_in, published
+from replicalab.extraction.results import abbreviations, metric_in, published
 
-VERSION = "rules-1.3.0"
+VERSION = "rules-1.4.0"
 
 KNOWN_HEADINGS = {
     "abstract", "introduction", "background", "related work", "method", "methods",
@@ -212,7 +212,7 @@ def _at_line_end(m: re.Match[str]) -> str:
 
 _NUM = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
 _SCI = (
-    r"(10\s*\^?\s*[-−–]\s*\d+|\d+(?:\.\d+)?\s*[x×·∗*]\s*10\s*\^?\s*[-−–]\s*\d+|\d+(?:\.\d+)?e[-−–]?\d+|"
+    r"(10\s*\^?\s*[-−–]\s*\d+|\d+(?:\.\d+)?\s*[x×·∗*]\s*10\s*\^?\s*[-−–]\s*\d+|\d+(?:\.\d+)?e(?:\s*[-−–]\s*)?\d+|"
     r"\d*\.?\d+(?!\s*[x×·]\s*10|[\d^]|\.\d))"
 )
 _WORDS = {w: i for i, w in enumerate(
@@ -308,6 +308,9 @@ class Rules:
         self.title = title
         self.sections = sections
         self.sentences = list(sentences(sections))
+        self.abbreviations = abbreviations(
+            [s.text for s in self.sentences] + [s.title for s in sections if s.kind == "table"]
+        )
         self.found: dict[str, list[Candidate]] = {}
         self.inferred: dict[str, tuple[Any, str, Candidate]] = {}
 
@@ -587,9 +590,16 @@ class Rules:
             if not re.search(
                 r"\b(?:split|partition|divid|held[- ]out|hold|reserv|(?:sub)?sets?\b|remaining|rest\b)|%\s*(?:of [\w ]{3,30})?(?:for|as)\s|"
                 r"\d\s*[/:-]\s*\d+\s*[/:-]\s*\d", t, re.I
-            ) or re.search(r"%\s*(?:to|[-–])\s*\d+\s*%", t):  # fmt: skip
+            ) or re.search(r"%\s*(?:to|[-–])\s*\d+(?:\.\d+)?\s*%", t):  # fmt: skip
                 continue
             ratio = re.search(r"\b(\d{2})\s*[/:–-]\s*(\d{1,2})(?:\s*[/:–-]\s*(\d{1,2}))?\b", t)
+            # "1%, 5% or 10% of the total training set" is a part of the training data.
+            if re.search(
+                r"%\s*of\s+(?:the\s+|all\s+|our\s+)?(?:(?!(?:for|as|in|to)\b)\w+\s+){0,2}training\b",
+                t,
+                re.I,
+            ):
+                continue
             if self._listed(t, s):
                 continue
             if ratio and re.search(r"split|partition|ratio", t, re.I):
@@ -613,7 +623,7 @@ class Rules:
                 ("test_fraction", r"test(?:ing)?|held[- ]out|evaluation"),
             ):
                 m = re.search(
-                    rf"{pct}\s*(?!on\b)(?!of (?:the |all |our )?(?:{sets})\b)(?:of (?:the )?(?:\w+\s){{0,2}})?(?:is |was |are |were )?(?:\w+\s){{0,2}}?(?:for|as|in(?:to)?|to)?\s*"
+                    rf"{pct}\s*(?!on\b)(?!of (?:the |all |our )?(?:(?:original|whole|full|entire) )?(?:{sets})\b)(?:of (?:the )?(?:\w+\s){{0,2}})?(?:is |was |are |were )?(?:\w+\s){{0,2}}?(?:for|as|in(?:to)?|to)?\s*"
                     rf"(?:the |a )?(?:{word})\b", t, re.I
                 ) or re.search(rf"\b(?:{word})\s*(?:set|split)?\s*(?:\(|of|:|=|contains)\s*{pct}", t, re.I)  # fmt: skip
                 if m and 0 < float(m.group(1)) < 100:
@@ -626,7 +636,9 @@ class Rules:
         )
         self.scan(
             "cross_validation",
-            r"\b(\d{1,2}|two|three|five|ten)[- ]?fold\s+(?:\w+\s+)?cross[- ]?validat",
+            r"\b(\d{1,2}|two|three|four|five|ten)[- ]?fold\s+(?:\w+\s+)?cross[- ]?validat|"
+            r"\b(?P<v>\d{1,2}|two|three|four|five|ten)\s+cross[- ]?validation\s+folds\b|"
+            r"\b(?:over|from|across)\s+(?P<w>\d{1,2}|two|three|four|five|ten)\s+folds\b",
             lambda t: _WORDS.get(t.lower()) or int(t),
         )
 
@@ -636,14 +648,14 @@ class Rules:
             r"(?<!such as )(?<!e\.g\. )(?<![A-Z] )(?<!e\.g\., )\b(AdamW|Adam|ADAM|SGD|stochastic gradient descent|RMSprop|Adagrad|L-?BFGS)\b",
             lambda t: {"stochastic gradient descent": "SGD", "adam": "Adam"}.get(t.lower(), t),
             0,
-            context=r"^(?!.*\bwe compare).*(?:train|optimi[sz]\w+ (?:with|using|by)|optimi[sz]er|learning rate|momentum|weight decay|fine-?tun|\bfit\b|minimi[sz])",
+            context=r"^(?!.*\bwe compare).*(?:train|optimi[sz]\w+ (?:with|using|by)|experiments? \w+ carried out|\b[Ww]e use|optimi[sz]er|learning rate|momentum|weight decay|fine-?tun|\bfit\b|minimi[sz])",
         )
         self.scan(
             "loss",
             r"\b((?:binary |categorical )?cross[- ]entropy|mean squared error loss|MSE loss|hinge loss|focal loss|L1 loss)\b",
             lambda t: t.lower().replace("cross entropy", "cross-entropy"),
         )
-        rates = r"(?<!minimum )(?<!final )(?<!min )learning[- ]rates?(?: of| was set to| set to| is| was| to| from|\s*=|\s*:)?\s*"
+        rates = r"(?<!minimum )(?<!final )(?<!min )learning[- ]rates?(?: for [^.=\d]{0,50}?)?(?: of| was set to| set to| is| was| are| were| to| from| as|\s*=|\s*:)?\s*"
         self._several("learning_rate", rates, _SCI, _number)
         self.scan(
             "lr_scheduler",
@@ -652,13 +664,13 @@ class Rules:
         )
         self._several(
             "batch_size",
-            r"(?:mini-?)?batch(?:es)?(?:[- ]?sizes?(?: of| was set to| set to| is| was| to|\s*=|\s*:)?|\s+of(?:\s+size)?)\s*",
+            r"(?:mini-?)?batch(?:es)?(?:[- ]?sizes?(?: of| was set to| set to| is| was| to| as|\s*=|\s*:)?|\s+of(?:\s+size)?)\s*",
             r"(\d+)(?!\.\d)",
             int,
         )
         self.scan(
             "epochs",
-            r"(?<!patience of )(?<!patience )\b(\d+)\s+(?:training\s+)?epochs\b|epochs\s*(?:=|:)\s*(?P<v>\d+)|"
+            r"(?<!patience of )(?<!patience )\b(\d+)\s+(?:training\s+)?epochs\b|epochs\s*(?:=|:|(?:is|are|was|were)\s+(?:set\s+to|fixed\s+to))\s*(?P<v>\d+)|"
             r"\b(?:used|for|using)\s+(?:just\s+|only\s+)?(?P<w>one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:training\s+)?epochs?\b",
             lambda t: _WORDS.get(t.lower()) or int(t),
         )
@@ -690,7 +702,12 @@ class Rules:
         )
         self.scan(
             "run_count",
-            r"\b(?:over|across|averaged? (?:over|across)|mean of|with|using)\s+(\d+|two|three|five|ten)\s+(?:independent\s+|different\s+|random\s+)*(?:runs|seeds|repetitions|trials|experiments|splits|initiali[sz]ations)\b",
+            r"\b(?:over|across|averaged? (?:over|across)|mean of|with|using)\s+(\d+|two|three|five|ten)\s+(?:independent\s+|different\s+|random\s+|\d+\s*%?\s*/\s*\d+\s*%?\s+|train\w*\s*/\s*test\w*\s+)*(?:runs|seeds|repetitions|trials|experiments|splits|partitions|initiali[sz]ations)\b",
+            lambda t: _WORDS.get(t.lower()) or int(t),
+        )
+        self.scan(
+            "run_count",
+            r"\b(?:run|trained?|repeat(?:ed)?|evaluated?)\b[^.]{0,80}?\bfor\s+(\d+|two|three|five|ten)\s+(?:independent\s+|different\s+|random\s+)*(?:runs|seeds|trials|repetitions)\b",
             lambda t: _WORDS.get(t.lower()) or int(t),
         )
         self.scan(
@@ -707,6 +724,9 @@ class Rules:
             if "(cid:" in s.text:
                 continue
             for m in rx.finditer(s.text):
+                # "2e −" with nothing after it: the exponent is lost, and "2" would be wrong.
+                if re.match(r"\s*e\s*[-−–]", s.text[m.end() :]):
+                    continue
                 for raw in re.finditer(one, m["all"]):
                     value = convert(raw.group(0))
                     if value:
@@ -798,7 +818,7 @@ class Rules:
             "neighbours": "n_neighbors", "neighbors": "n_neighbors",
         }  # fmt: skip
         plain: dict[str, tuple[str, Callable[[str], Any]]] = {"learning rate": ("learning_rate", _number), "batch size": ("batch_size", int),
-                 "epochs": ("epochs", int), "optimizer": ("optimizer", str)}  # fmt: skip
+                 "epochs": ("epochs", int), "optimizer": ("optimizer", str), "optimization": ("optimizer", str)}  # fmt: skip
         for i, s in enumerate(self.sections):
             if s.kind != "table" or not re.search(r"param|config|setting", s.title, re.I):
                 continue

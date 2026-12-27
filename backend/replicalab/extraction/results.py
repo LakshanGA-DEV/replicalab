@@ -47,15 +47,16 @@ METRIC_NAMES: list[tuple[str, str]] = [
     ("mae", r"MAE|mean[- ]absolute[- ]errors?"),
     ("r2", r"R\s?\^?\s?2(?!\d)|R²|R-squared"),
 ]  # fmt: skip
+_TAIL = r"accurac(?:y|ies)|error(?: rate)?|AUC|AUROC|AUPRC|F1(?:[- ]score)?|precision|recall|curve"
 _RX = [(k, re.compile(rf"(?<![\w@]){rx if rx.startswith('(?') else f'(?:{rx})'}(?![\w@])", re.I))
        for k, rx in METRIC_NAMES]  # fmt: skip
 # Case matters for these: "acc" is a metric, but "mae" inside a name or "auc" in a word is not.
 _NOT_THE_LEVEL = re.compile(
-    r"\b(?:drop|reduc\w+|gains?|improv\w+|diff\w*|chang\w+|delta|decreas\w+|increas\w+|gaps?|degrad\w+|std|variance|rank)\b|Δ|∆",
+    r"\b(?:drop|reduc\w+|gains?|improv\w+|diff\w*|chang\w+|delta|decreas\w+|increas\w+|gaps?|degrad\w+|std|variance|rank|margin|tolerance)\b|\bmargin\(|Δ|∆",
     re.I,
 )
 _OTHER_QUANTITY = re.compile(
-    r"top-?\s?5|@|\b(?:times?|sec(?:onds)?|hours?|ms|minutes?|params?|parameters|flops?|macs?|memory|size|epochs?|iterations?|steps?|"
+    r"top-?\s?5|@|^%\s?of\b|\b(?:times?|sec(?:onds)?|hours?|ms|minutes?|params?|parameters|flops?|macs?|memory|size|epochs?|iterations?|steps?|"
     r"speed|speed-?up|cost|rank|hits|mrr|bleu-?\d|rouge\S*|rg-\w+|m?iou|dice|ndcg|psnr|ssim|fid|perc(?:entile)?|"
     r"p-?values?|views?|layers?|depth|dim(?:ensions?)?|prevalence|(?:test|testing|train|training|val|validation) loss|loss$|ratio|#\w*|num(?:ber)?|count|samples|year|specificity|ece|brier|kappa|"
     r"rounds?|bits?|sparsity|budget|coverage|fairness|parity|regret|reward)\b|^#|\(s\)|\(ms\)|\(h\)|^[^\W\d_]$|^[α-ωΑ-Ω]\b",
@@ -79,6 +80,9 @@ _SIZE = re.compile(
 )
 
 
+_DASHES = {"-", "–", "—", "−", "n/a", "N/A", "NA"}
+
+
 @dataclass
 class _Cell:
     """One number of a table with everything that says what it is."""
@@ -100,10 +104,33 @@ def _to_float(text: str) -> float:
     return float(text.replace(",", "").replace("−", "-").replace("–", "-"))
 
 
-def metric_in(text: str) -> tuple[str, str] | None:
+def abbreviations(texts: Iterable[str]) -> dict[str, str]:
+    """Short names a paper gives its own metrics: "class-incremental accuracy (Class-IL)"."""
+    found: dict[str, set[str]] = {}
+    for text in texts:
+        for m in re.finditer(r"((?:[\w-]+ ){0,3}[\w-]+) \(([A-Z][\w-]{1,11})s?\)", text):
+            short = m[2]
+            named = metric_in(m[1])
+            # The metric has to end the phrase: "accuracy of the model (CNN)" names a model.
+            if named is None or metric_in(short) or not re.search(rf"(?:{_TAIL})$", m[1], re.I):
+                continue
+            if re.search(r"\b(?:relative|normali[sz]ed|loss of|change)\b", m[1], re.I):
+                continue
+            found.setdefault(short, set()).add(named[0])
+    return {short: kinds.pop() for short, kinds in found.items() if len(kinds) == 1}
+
+
+def metric_in(text: str, short: dict[str, str] | None = None) -> tuple[str, str] | None:
     """The metric that a heading or label names, and the text without that name."""
     text = " ".join(text.split())
     hits = [(m.start(), -(m.end() - m.start()), k, m) for k, rx in _RX for m in rx.finditer(text)]
+    own_name = not hits
+    if not hits and short:
+        text = re.sub(r"(?<=\w)\s*-\s*(?=\w)", "-", text)
+        hits = [
+            (m.start(), -(m.end() - m.start()), k, m) for name, k in short.items()
+            for m in re.finditer(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text, re.I if len(name) > 4 else 0)
+        ]  # fmt: skip
     if not hits:
         return None
     # Later parts of a heading are closer to the numbers. Longer names win over their parts.
@@ -118,7 +145,10 @@ def metric_in(text: str) -> tuple[str, str] | None:
     better = spec.direction if spec else "higher"
     if ("↓" in rest and better == "higher") or ("↑" in rest and better == "lower"):
         return None  # "Acc. ↓" is a drop in accuracy, not an accuracy.
-    rest = re.sub(r"[↑↓]|\(\s*(?:%|in %)?\s*\)|(?<!\d)%|\[\s*%?\s*\]", " ", rest)
+    if own_name:
+        rest = text  # "Class-IL (labels)": the paper's own name stays readable.
+    rest = re.sub(r"[↑↓]", " ", rest)
+    rest = re.sub(r"\(\s*(?:%|in %)?\s*\)|(?<!\d)%|\[\s*%?\s*\]", " ", rest)
     rest = " ".join(rest.split()).strip(" -–—:,;/")
     return key, rest.rstrip("( ") if rest.count("(") > rest.count(")") else rest
 
@@ -199,6 +229,14 @@ def _whole(s: Section) -> tuple[list[str], list[list[str]]]:
     width = max(len(r) for r in s.rows)
     grid = [r + [""] * (width - len(r)) for r in s.rows]
     heads = [grid.pop(0)]
+    # "Traffic prediction" over "NYC-Taxi" over "MAE | RMSE": one heading in several rows.
+    while len(grid) > 2 and not grid[0][0] and not any(_CELL.match(c) for c in grid[0] if c):
+        named = [j for j in range(1, width) if grid[0][j]]
+        rest = [[r[j] for r in grid[1:] if r[j]] for j in named]
+        numbers_below = [c for c in rest if sum(bool(_CELL.match(x)) for x in c) > 0.5 * len(c)]
+        if len(named) < 2 or len(numbers_below) < 0.7 * len(named):
+            break
+        heads.append(grid.pop(0))
     # A second row of plain numbers without a label still belongs to the heading: "λ | 0 | 0.1".
     while len(grid) > 1 and any(grid[0]):
         words = [c for c in grid[0] if c and not _CELL.match(c)]
@@ -211,9 +249,11 @@ def _whole(s: Section) -> tuple[list[str], list[list[str]]]:
         else:
             break
     if len(heads) > 1:
-        for j in range(1, width):
-            if not heads[0][j] and heads[1][j] and heads[0][j - 1]:
-                heads[0][j] = heads[0][j - 1]
+        for upper in range(len(heads) - 1):
+            for j in range(1, width):
+                under = any(h[j] for h in heads[upper + 1 :])
+                if not heads[upper][j] and under and heads[upper][j - 1]:
+                    heads[upper][j] = heads[upper][j - 1]
     header = [" ".join(dict.fromkeys(h[j] for h in heads if h[j])) for j in range(width)]
     for j in range(width):
         filled = [r[j] for r in grid if r[j]]
@@ -228,16 +268,150 @@ def _whole(s: Section) -> tuple[list[str], list[list[str]]]:
     return header, grid
 
 
+def _split_cells(header: list[str], rows: list[list[str]]) -> tuple[list[str], list[list[str]]]:
+    """Give "33.4 / 92.7" under "FPR95 / AUROC" a column for each of its values."""
+    several = re.compile(rf"\s*{_N}\s*%?(?:\s*/\s*{_N}\s*%?)+\s*")
+    new_header: list[str] = []
+    new_rows: list[list[str]] = [[] for _ in rows]
+    for j, title in enumerate(header):
+        cells = [r[j] for r in rows]
+        counts = Counter(c.count("/") + 1 for c in cells if several.fullmatch(c))
+        k, n = counts.most_common(1)[0] if counts else (1, 0)
+        if k < 2 or n < 0.6 * sum(bool(c) and c not in _DASHES for c in cells):
+            new_header.append(title)
+            for r, c in zip(new_rows, cells, strict=True):
+                r.append(c)
+            continue
+        inside = re.fullmatch(r"(.*?)\(([^()]*/[^()]*)\)", title.strip())
+        if inside and inside[2].count("/") == k - 1:  # "Accuracy (valid / test)"
+            parts = [f"{inside[1].strip()} {p.strip()}" for p in inside[2].split("/")]
+        else:
+            parts = [p.strip() for p in title.split("/")]
+        known = [metric_in(p) for p in parts]
+        if len(parts) == k and sum(m is not None for m in known) >= (1 if k == 2 else 2):
+            names = parts
+        else:
+            # "AUROC MSP / ODIN / Energy / Ours": the names stand once and belong to every column.
+            listed = next((h for h in [title, *header] if h.count("/") == k - 1), "")
+            whose = (
+                [p.strip() for p in listed.split("/")]
+                if listed
+                else [f"value {i + 1}" for i in range(k)]
+            )
+            lead = metric_in(whose[0])
+            if lead and lead[1]:
+                own = whose[0].replace(lead[1], "").strip()
+                whose[0] = lead[1]
+            else:
+                own = ""
+            names = [f"{own if listed == title else title} {w}".strip() for w in whose]
+        new_header += names
+        for r, c in zip(new_rows, cells, strict=True):
+            r += (
+                [v.strip() for v in c.split("/")]
+                if several.fullmatch(c) and c.count("/") == k - 1
+                else [""] * k
+            )
+    return new_header, new_rows
+
+
+def _by_group(title: str, header: list[str], numeric: list[int]) -> dict[int, tuple[str, str]]:
+    """ "AUROC and accuracy for medical (A, B) and natural images (C, D), respectively"."""
+    said = re.match(r"(.*?)\brespectively\b", title, re.I | re.S)
+    if not said:
+        return {}
+    title = said[1]
+    named: list[tuple[int, str]] = []
+    for k, rx in _RX:
+        named += [(m.start(), k) for m in rx.finditer(title)]
+    named.sort()
+    lists = re.findall(r"\(\s*(?:e\.g\.,?|i\.e\.,?)?\s*([^()]*(?:,|\band\b)[^()]*)\)", title)
+    named, lists = named[-2:], lists[-2:]
+    if len(named) != 2 or len(lists) != 2 or named[0][1] == named[1][1]:
+        return {}
+    out: dict[int, tuple[str, str]] = {}
+    for (_, metric), group in zip(named, lists, strict=True):
+        names = [n for n in re.split(r",|\band\b", group) if re.search(r"\w{2}", n)]
+        for j in numeric:
+            if any(_squash(n) in _squash(header[j]) for n in names):
+                if j in out:
+                    return {}
+                out[j] = (metric, header[j])
+    return out
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text).lower()
+
+
+def _metric_of_the_text(rules: Rules, title: str) -> str | None:
+    """The metric in "Table 1 shows the accuracy of each method", when the caption names none."""
+    label = re.match(r"(?:Table|Tab\.)\s*([\w.]+?)[.:]?(?:\s|$)", title, re.I)
+    if not label:
+        return None
+    table = rf"(?:Table|Tab\.)\s*{re.escape(label.group(1))}\b"
+    verb = r"(?:shows?|reports?|presents?|summari[sz]es?|lists?|gives?|compares?|provides?|contains?|displays?)"
+    kinds = set()
+    for s in rules.sentences:
+        shown = re.search(
+            rf"\b{table}\s+(?:\w+ly\s+)?{verb}\s+(?:the\s+|our\s+|all\s+)?(.{{0,60}})", s.text, re.I
+        )
+        if shown is None:
+            continue
+        first = min(
+            ((m.start(), k) for k, rx in _RX for m in rx.finditer(shown[1])), default=None
+        )  # fmt: skip
+        if (
+            first
+            and not _NOT_THE_LEVEL.search(shown[1])
+            and not re.search(r"\b(?:and|loss|time)\b", shown[1][: first[0]])
+        ):
+            kinds.add(_longest(shown[1], first[0]))
+    return kinds.pop() if len(kinds) == 1 else None
+
+
+def _longest(text: str, start: int) -> str:
+    return max(
+        (m.end(), k) for k, rx in _RX for m in rx.finditer(text) if m.start() == start
+    )[1]  # fmt: skip
+
+
+def _sweep(
+    columns: dict[int, tuple[str, str]], header: list[str], numeric: list[int], rows: list[list[str]]
+) -> None:  # fmt: skip
+    """ "ANN acc. | T = 2 | T = 4 | T = 8": the same metric for each value of a setting."""
+    kinds = {k for k, _ in columns.values()}
+    if len(kinds) != 1:
+        return
+    setting = re.compile(r"(?:^|\s)([^\W\d]\w{0,8})\s*=\s*[\d.]+\s*$")
+    swept = {j: m[1] for j in numeric if j not in columns and (m := setting.search(header[j]))}
+    if len(swept) < 3 or len(set(swept.values())) != 1:
+        return
+    metric = next(iter(kinds))
+    known = [abs(_to_float(m["v"])) for r in rows for j in columns if (m := _CELL.match(r[j]))]
+    new = [abs(_to_float(m["v"])) for r in rows for j in swept if (m := _CELL.match(r[j]))]
+    # The numbers have to be on one scale, or they are times or sizes.
+    if (
+        known
+        and new
+        and max(new) <= max(1.5 * max(known), 1.0)
+        and (max(known) > 1) == (max(new) > 1)
+    ):
+        columns |= {j: (metric, header[j]) for j in swept}
+
+
 def _read_table(rules: Rules, index: int, s: Section) -> list[_Cell]:
     header, rows = _whole(s)
     if not rows:
         return []
+    header, rows = _split_cells(header, rows)
     width = len(header)
     kind = spread_kind(f"{s.title} {_near(rules, s.title)}")
-    percent = bool(re.search(r"\(%\)|\[%\]|in percent|percentages?", s.title, re.I))
+    percent = bool(re.search(r"\(%\)|\[%\]|in percent|in %", s.title, re.I))
     numeric = [
         j for j in range(width)
-        if sum(bool(_CELL.match(r[j])) for r in rows) >= 0.5 * max(1, sum(bool(r[j]) for r in rows))
+        if sum(bool(_CELL.match(r[j])) for r in rows)
+        >= 0.5 * max(1, sum(bool(r[j]) and r[j] not in _DASHES for r in rows))
         and any(_CELL.match(r[j]) for r in rows)
     ]  # fmt: skip
     # Without any label the first column of numbers says what varies: "K | 1 | 3 | 5".
@@ -245,14 +419,20 @@ def _read_table(rules: Rules, index: int, s: Section) -> list[_Cell]:
         index_column = numeric.pop(0)
     else:
         index_column = -1
-    columns = {j: found for j in numeric if (found := metric_in(header[j]))}
+    short = rules.abbreviations
+    columns = {j: found for j in numeric if (found := metric_in(header[j], short))}
     # "P | R | F1" are precision and recall only because F1 stands next to them.
     beside_f1 = {rest for key, rest in columns.values() if key.startswith("f1")}
     for j in numeric:
-        short = re.fullmatch(r"(?:(.*)\s)?([PR])", header[j].strip())
-        if j not in columns and short and (short[1] or "") in beside_f1:
-            columns[j] = ({"P": "precision", "R": "recall"}[short[2]], short[1] or "")
+        letter = re.fullmatch(r"(?:(.*)\s)?([PR])", header[j].strip())
+        if j not in columns and letter and (letter[1] or "") in beside_f1:
+            columns[j] = ({"P": "precision", "R": "recall"}[letter[2]], letter[1] or "")
     by_caption, in_brackets = _caption_metrics(s.title)
+    if not columns:
+        columns = _by_group(s.title, header, numeric)
+    if not columns and not by_caption:
+        by_caption = _metric_of_the_text(rules, s.title)
+    _sweep(columns, header, numeric, rows)
     # "mAP | @.5 | @[.5, .95]": the corner names the metric of all columns.
     corner = next(
         (f for j in range(width) if j not in numeric and header[j] and (f := metric_in(header[j]))), None
@@ -273,13 +453,27 @@ def _read_table(rules: Rules, index: int, s: Section) -> list[_Cell]:
             ):
                 columns[j] = (by_caption, header[j])
     first = min(columns, default=numeric[0] if numeric else 0)
+    # "MAE" among other methods in a table of accuracies is the name of a method.
+    named_rows = [
+        c for r in rows for j, c in enumerate(r) if j not in numeric and c and metric_in(c, short)
+    ]
+    methods: set[str] = set()
+    first_words = {c.split()[0].strip("*†‡") for c in named_rows}
+    alone = by_caption and 0 < len(named_rows) <= 0.2 * len(rows) and len(first_words) == 1
+    if alone and re.fullmatch(r"[A-Z]{2,5}", first_words.pop()):
+        methods = set(named_rows)
+    # Where rows are named after metrics, a row with another name is another metric.
+    rows_are_metrics = any(
+        c not in methods and len(c) < 60 and (f := metric_in(c, short)) and not f[1]
+        for c in named_rows
+    )
     out: list[_Cell] = []
     printed = s.rows[-len(rows) :]
     for row, original in zip(rows, printed, strict=True):
         labels = [(j, row[j]) for j in range(width) if row[j] and not _CELL.match(row[j])]
         in_row = next(
-            ((j, f) for j, t in labels if len(t) < 60 and (f := metric_in(t))
-             and not re.search(r"\w{3,} \w{3,} \w{3,}", f[1])),
+            ((j, f) for j, t in labels if len(t) < 60 and (f := metric_in(t, short))
+             and t not in methods and not re.search(r"\w{3,} \w{3,} \w{3,}", f[1])),
             None,
         )  # fmt: skip
         parts = [
@@ -308,16 +502,25 @@ def _read_table(rules: Rules, index: int, s: Section) -> list[_Cell]:
             if not m:
                 continue
             other = bool(_OTHER_QUANTITY.search(re.sub(r"\([^)]*\d[^)]*\)", "", header[j])))
+            if other and re.match(r"^[α-ωΑ-Ω]", header[j]) and "%" in row[j]:
+                other = False  # "η*" can name a method. Its values are shares like the others.
             if by_caption == "map" and re.match(r"\S.*@\s?[\[.\d]|^@", header[j]):
                 other = False
             bracket = None
             if j in columns:
                 metric, column = columns[j]
-                if in_row and not in_row[1][1] and in_row[1][0] != metric:
+                # "Multi-class accuracy" as the last row under "F1 score".
+                if (
+                    in_row
+                    and len(re.findall(r"[^\W\d_][\w-]*", in_row[1][1])) <= 1
+                    and in_row[1][0] != metric
+                ):
                     metric, column = in_row[1][0], header[j]
             elif in_row and (not other or re.search(r"\s\d*\.?\d+$", header[j])):
                 metric, column = in_row[1][0], header[j]
-            elif by_caption and not (other or in_row or columns or _OTHER_QUANTITY.search(leading)):
+            elif by_caption and not (
+                other or in_row or columns or rows_are_metrics or _OTHER_QUANTITY.search(leading)
+            ):
                 metric, column, bracket = by_caption, header[j], in_brackets
             else:
                 continue
@@ -353,11 +556,12 @@ def published(rules: Rules, model: str | None) -> list[ExtractedResult]:
         cells = _read_table(rules, i, s)
         scale: dict[str, list[float]] = {}
         for c in cells:
-            scale.setdefault(c.metric, []).append(c.value)
+            if not c.percent:  # "5%" among shares says nothing about the numbers beside it.
+                scale.setdefault(c.metric, []).append(c.value)
         names = Counter((c.metric, c.label, c.column) for c in cells)
         flip = _methods_are_columns(cells)
         for c in cells:
-            value, scaled = to_scale(c.metric, c.value, c.percent, scale[c.metric])
+            value, scaled = to_scale(c.metric, c.value, c.percent, scale.get(c.metric, ()))
             if not _possible(c.metric, value):
                 continue
             label = c.label
@@ -446,6 +650,8 @@ def _qualify(rules: Rules, results: list[ExtractedResult]) -> None:
         mine = [r for r in results if r.metric == base]
         if not mine:
             continue
+        # A table with a "Macro F1" column shows that the authors say so where they mean it.
+        explicit = any(r.metric.startswith(f"{base}_") for r in results)
         stated = {
             a.lower()
             for s in rules.sentences
@@ -453,7 +659,7 @@ def _qualify(rules: Rules, results: list[ExtractedResult]) -> None:
             + re.findall(rf"\b{name}[^.]{{0,60}}\b(macro|micro|weighted)\b", s.text, re.I)
         }
         for r in mine:
-            if len(stated) == 1:
+            if len(stated) == 1 and not explicit:
                 r.metric = f"{base}_{next(iter(stated))}"
             else:
                 r.ambiguity = (

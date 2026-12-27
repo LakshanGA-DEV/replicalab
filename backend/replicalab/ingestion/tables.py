@@ -16,19 +16,22 @@ Word = dict[str, Any]
 Row = list[Word]
 
 CAPTION = re.compile(r"^(?:Table|Tab\.)\s*([A-Z]?\d+|[IVX]+)\b", re.I)
-OTHER_CAPTION = re.compile(r"^(?:Figure|Fig\.|Algorithm|Listing)\s*[A-Z]?\d+", re.I)
+OTHER_CAPTION = re.compile(r"^(?:Figure|Fig\.|Algorithm|Listing)\s*[A-Z]?\d+(?!-?[a-z])", re.I)
 _NUMBER = r"[-+−–]?(?:\d+(?:[.,]\d+)*|\.\d+)"
 # One reported value: 0.93, 93.1%, 0.93 ± 0.01, 0.93 (0.01), 0.93 (0.91-0.95), 0.93 [0.91, 0.95]
 VALUE = re.compile(
     rf"^[*†‡∗•\s]*{_NUMBER}\s*[%kKM]?\s*(?:(?:±|\+/-|\\pm)\s*{_NUMBER}\s*%?)?"
     rf"\s*(?:[(\[]\s*(?:±\s*)?{_NUMBER}\s*%?(?:\s*(?:[-–−,;]|to)\s*{_NUMBER}\s*%?)?\s*[)\]])?\s*%?[*†‡∗•\s]*$"
 )
+_CHANGE = re.compile(rf"\(\s*[↓↑▲▼+−–-]\s*{_NUMBER}\s*%?\s*\)")
+# "92.70 / 95.10 / 97.50": one cell with a value for each of several methods or metrics.
+SEVERAL = re.compile(rf"^\s*{_NUMBER}\s*%?(?:\s*/\s*{_NUMBER}\s*%?)+\s*$")
 SOME = 1.2  # Strength from which rows count as a table: two rows with words, three without.
 _EMPTY = {"-", "–", "—", "−", "n/a", "N/A", "NA", "✗", "✓", "x", "X"}
 
 
 def is_value(text: str) -> bool:
-    return bool(VALUE.match(text))
+    return bool(VALUE.match(text) or SEVERAL.match(text))
 
 
 def text_of(words: Row) -> str:
@@ -64,7 +67,8 @@ def _is_prose(row: Row, width: float) -> bool:
     size = _size(row)
     if len(row) < 5 or len(_phrases(row, 1.4 * size)) > 1:
         return False
-    numbers = sum(is_value(w["text"]) for w in row)
+    # "(↓ 17.5%)" beside a value is a value as well.
+    numbers = sum(is_value(w["text"].strip("()")) or w["text"] in {"(", ")", "↓", "↑"} for w in row)
     return row[-1]["x1"] - row[0]["x0"] > 0.6 * width and numbers <= 0.3 * len(row)
 
 
@@ -87,8 +91,14 @@ def _text_beside(row: Row, middle: float) -> bool:
         return False
     if not any(h and _is_prose(h, middle * 0.85) for h in halves):
         return False
+    # The numbers along the axis of a chart beside the text are set in smaller type.
+    body = max(_size(h) for h in halves if h)
     return all(
-        not h or (len(_phrases(h, 1.4 * _size(h))) == 1 and not is_value(text_of(h)))
+        not h
+        or (
+            len(_phrases(h, 1.4 * _size(h))) == 1
+            and (not is_value(text_of(h)) or _size(h) < 0.85 * body)
+        )
         for h in halves
     )
 
@@ -117,6 +127,8 @@ def _collect(
         # The axis labels of a chart next to the table are set in much smaller type.
         if len(out) > 3 and len(row) > 1 and _largest(row) < 0.75 * median(map(_largest, out)):
             break
+        if _strength(out) >= SOME and _text_at_a_chart(row):
+            break
         # One such line can still be a heading. Two in a row are the text around the table.
         if middle and _strength(out) >= SOME and _text_beside(row, middle):
             after = i + step
@@ -128,10 +140,28 @@ def _collect(
     return out if step > 0 else out[::-1]
 
 
+def _is_fragment(phrase: Row) -> bool:
+    """A piece of a sentence, such as "compute it to measure the intensity. We can"."""
+    plain = sum(bool(re.fullmatch(r"[a-z]+[,.;:-]?", w["text"])) for w in phrase)
+    return len(phrase) >= 4 and plain >= 0.6 * len(phrase)
+
+
+def _text_at_a_chart(row: Row) -> bool:
+    """Running text on the left and the numbers of an axis, in smaller type, on the right."""
+    phrases = _phrases(row, 0.9 * _size(row))
+    numbers = [p for p in phrases if is_value(text_of(p))]
+    words = [p for p in phrases if _is_fragment(p)]
+    return bool(words and numbers) and _largest([w for p in numbers for w in p]) < 0.9 * _size(
+        words[0]
+    )
+
+
 def _strength(rows: list[Row]) -> float:
     """How much some rows look like a table. Rows without any word can also be the axis of a chart."""
     total = 0.0
     for r in rows:
+        if _text_at_a_chart(r):
+            continue
         if len(_phrases(r, 0.9 * _size(r))) >= 2 and any(is_value(w["text"]) for w in r):
             total += 1 if any(re.search(r"[^\W\d_]", w["text"]) for w in r) else 0.4
     return total
@@ -298,7 +328,46 @@ def _blocks(rows: list[Row]) -> list[list[Row]]:
     return blocks if all(_strength(b) >= SOME for b in blocks) else [rows]
 
 
-def _grid(rows: list[Row], rules: list[tuple[float, float, float]]) -> list[list[str]] | None:
+def _continues(row: list[str], body: list[list[str]], values: set[int]) -> bool:
+    """Whether a row above the body holds numbers like those below it, and no heading."""
+    filled = [j for j in values if row[j]]
+    if not filled or len(filled) < 0.6 * len(values):
+        return False
+    decimals = 0
+    for j in filled:
+        below = [r[j] for r in body if is_value(r[j])]
+        if below and row[j].endswith("%") and all(c.endswith("%") for c in below):
+            continue  # "90%" above "95%" and "97%" is a setting of the row.
+        places = Counter(len(c.partition(".")[2].split()[0]) if "." in c else 0 for c in below)
+        mine = re.fullmatch(r"\d*\.(\d+)", row[j])
+        if (
+            not below
+            or mine is None
+            or len(mine[1]) < 2
+            or places.most_common(1)[0][0] != len(mine[1])
+        ):
+            return False
+        decimals += 1
+    return decimals > 0
+
+
+def _around(middles: list[float], tops: list[float]) -> list[int]:
+    """Where the rows of each label begin, if every label stands at the middle of its rows."""
+    best: dict[int, tuple[float, list[int]]] = {0: (0.0, [])}  # Rows used: how far off, starts
+    for k, middle in enumerate(middles, 1):
+        following: dict[int, tuple[float, list[int]]] = {}
+        for start, (off, starts) in best.items():
+            for end in range(start + 1, len(tops) - (len(middles) - k) + 1):
+                total = off + ((tops[start] + tops[end - 1]) / 2 - middle) ** 2
+                if end not in following or total < following[end][0]:
+                    following[end] = (total, [*starts, start])
+        best = following
+    return best[len(tops)][1]
+
+
+def _grid(
+    rows: list[Row], rules: list[tuple[float, float, float]], upwards: list[dict[str, Any]] | None = None
+) -> list[list[str]] | None:  # fmt: skip
     size = median(_size(r) for r in rows)
     body = [r for r in rows if sum(is_value(w["text"]) for w in r) >= 1 and len(r) >= 2]
     if len(body) < 1:
@@ -374,6 +443,10 @@ def _grid(rows: list[Row], rules: list[tuple[float, float, float]]) -> list[list
         ):  # fmt: skip
             body_rows.pop(0)
     first = body_rows[0] if body_rows else 0
+    # The first row of a group can lack its merged label: "90% | 0.735" above "1% | 95% | 0.725".
+    while first > 0 and _continues(cells[first - 1], [cells[i] for i in body_rows], values):
+        first -= 1
+        body_rows.insert(0, first)
     # The end of a paragraph above the table is not a heading.
     drop = 0
     for i in range(first):
@@ -398,8 +471,39 @@ def _grid(rows: list[Row], rules: list[tuple[float, float, float]]) -> list[list
     lines = [
         y for a, b, y in rules if b - a > 0.8 * width and a < columns[0][1] and b > columns[-1][0]
     ]
+    beside = [
+        u for u in upwards or []
+        if u["x1"] <= min(columns[j][0] for j in values) and u["x0"] >= columns[0][0] - 40
+        and tops[0] - 4 <= (u["top"] + u["bottom"]) / 2 <= tops[-1] + 12
+    ]  # fmt: skip
+    numbered = [i for i, r in enumerate(filled_in) if any(is_value(r[j]) for j in values)]
+    if len(beside) > 1 and len(numbered) > len(beside):
+        header = ["", *header]
+        filled_in = [["", *r] for r in filled_in]
+        values = {j + 1 for j in values}
+        beside.sort(key=lambda u: u["top"])
+        middles = [(u["top"] + u["bottom"]) / 2 - 4 for u in beside]
+        band = lambda at: sum(y < at + 2 for y in lines)
+        if len(set(map(band, middles))) == len(beside):
+            # Lines across the table part the groups, whether or not every row holds a number.
+            names = {band(m): u["text"] for m, u in zip(middles, beside, strict=True)}
+            for i in numbered:
+                filled_in[i][0] = names.get(band(tops[i]), "")
+        else:
+            starts = _around(middles, [tops[i] for i in numbered])
+            for u, a, b in zip(beside, starts, [*starts[1:], len(numbered)], strict=True):
+                for i in numbered[a:b]:
+                    filled_in[i][0] = u["text"]
     _fill_labels(filled_in, tops, values, lines)
     filled_in = _label_groups(filled_in, values)
+    # "7.93 (↓ 7.9%)": how much better a result is, printed beside it, is not a column.
+    for j in sorted(values, reverse=True):
+        shown = [r[j] for r in filled_in if r[j]]
+        if shown and all(_CHANGE.fullmatch(c) for c in shown):
+            header.pop(j)
+            for r in filled_in:
+                r.pop(j)
+            values = {v - (v > j) for v in values if v != j}
     kept = [
         r for r in filled_in
         if any(is_value(r[j]) or r[j] in _EMPTY for j in values if r[j]) or sum(map(bool, r)) > 2
@@ -407,10 +511,50 @@ def _grid(rows: list[Row], rules: list[tuple[float, float, float]]) -> list[list
     return [header, *kept] if kept else None
 
 
+def _right_edge(rows: list[Row], middle: float) -> float | None:
+    """Where the lines of a right-hand column begin, if the page has one."""
+    starts = []
+    for row in rows:
+        for prev, w in zip([None, *row], row, strict=False):
+            if w["x0"] >= middle - 2 and (prev is None or w["x0"] - prev["x1"] >= 6.0):
+                starts.append(round(w["x0"]))
+                break
+    if not starts:
+        return None
+    edge, count = Counter(starts).most_common(1)[0]
+    return float(edge) if count >= 10 and edge - middle < 0.08 * middle else None
+
+
+def _cut_at(phrase: Row, edge: float | None) -> Row:
+    """The left part of a line whose words run on into the column beside it."""
+    if edge is None:
+        return phrase
+    for i, (prev, w) in enumerate(zip(phrase, phrase[1:], strict=False), 1):
+        if abs(w["x0"] - edge) <= 1.5 and w["x0"] - prev["x1"] >= 4.0:
+            return phrase[:i]
+    return phrase
+
+
+def _column_beside(rows: list[Row], middle: float) -> bool:
+    """Running text with one left edge in the right half, and nothing across the middle."""
+    if any(w["x0"] < middle - 3 and w["x1"] > middle + 3 for r in rows for w in r):
+        return False
+    halves = [h for r in rows if (h := [w for w in r if w["x0"] >= middle - 6])]
+    if len(halves) < 6:
+        return False
+    edge = Counter(round(h[0]["x0"]) for h in halves).most_common(1)[0][0]
+    aligned = [h for h in halves if abs(h[0]["x0"] - edge) <= 1.5]
+    return len(aligned) >= 5 and sum(_is_prose(h, middle * 0.85) for h in aligned) >= 4
+
+
 def _two_columns_near(rows: list[Row], at: int, middle: float) -> bool:
     """Two tables side by side, or text beside a table, on a page that is not in two columns."""
     right = [w for w in rows[at] if w["x0"] >= middle - 6]
     if right and CAPTION.match(text_of(right)):
+        return True
+    if _column_beside(rows[at : at + 9], middle) or _column_beside(
+        rows[max(0, at - 8) : at + 1], middle
+    ):
         return True
     near = rows[max(0, at - 5) : at + 9]
     crossing = sum(any(w["x0"] < middle - 3 and w["x1"] > middle + 3 for w in r) for r in near)
@@ -450,17 +594,25 @@ def _caption_end(view: list[Row], i: int) -> int:
         close = row[0]["top"] - view[end][0]["top"] <= 1.45 * size
         # A justified line can have wide gaps, but only headings of columns stand far apart.
         apart = len(_phrases(row, 1.6 * size)) > 2 or len(_phrases(row, 4 * size)) > 1
-        if not close or abs(_size(row) - size) > 0.6 or apart:
+        # After the last sentence of the caption, cells that start elsewhere are the table.
+        done = (
+            text_of(view[end]).endswith((".", ")"))
+            and abs(row[0]["x0"] - view[end][0]["x0"]) > 1.5 * size
+            and len(_phrases(row, 0.9 * size)) > 1
+        )
+        if not close or abs(_size(row) - size) > 0.6 or apart or done:
             break
         end += 1
     return end
 
 
 def read(
-    rows: list[Row], page_width: float, two_columns: bool, rules: list[tuple[float, float, float]]
-) -> list[dict[str, Any]]:
+    rows: list[Row], page_width: float, two_columns: bool, rules: list[tuple[float, float, float]],
+    upwards: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:  # fmt: skip
     """`rows` are the visual rows of a page from top to bottom, `rules` its horizontal lines."""
     middle = page_width / 2
+    edge = _right_edge(rows, middle)
     # Which part of the page each caption belongs to is decided on the uncut row.
     parts: dict[tuple[float, float], list[int]] = {}
     for at, row in enumerate(rows):
@@ -474,6 +626,8 @@ def read(
                 if p and _is_caption(p) and not _inside_paragraph(rows, at, p):
                     if beside is None:
                         beside = two_columns or _two_columns_near(rows, at, middle)
+                    if beside:
+                        p = _cut_at(p, edge)
                     parts.setdefault(_region(p, page_width, beside), []).append(id(p[0]))
     found: list[dict[str, Any]] = []
     for half, firsts in parts.items():
@@ -510,6 +664,7 @@ def read(
     ]
     habit = Counter(clear).most_common(1)[0][0] if clear else "below"
     out = []
+    taken: set[int] = set()  # Rows of the table before, so that two captions never share one.
     for t in sorted(found, key=lambda t: t["top"]):
         a, b = _strength(t["above"]), _strength(t["below"])
         side = (
@@ -517,10 +672,15 @@ def read(
             if (a >= SOME and b >= SOME and min(a, b) > 0.5 * max(a, b)) or a == b
             else ("above" if a > b else "below")
         )
-        grids = [g for b in _blocks(t[side]) if (g := _grid(b, rules))] if t[side] else []
+        shared = sum(any(id(w) in taken for w in r) for r in t[side])
+        other = "below" if side == "above" else "above"
+        if shared > 0.5 * len(t[side]) and _strength(t[other]) >= SOME:
+            side = other
+        grids = [g for b in _blocks(t[side]) if (g := _grid(b, rules, upwards))] if t[side] else []
         for r in t[side] if grids else []:
             for w in r:
                 w["table"] = True
+                taken.add(id(w))
         tops = [w["top"] for r in t[side] for w in r] + [t["top"]]
         for grid in grids or [[]]:
             out.append(

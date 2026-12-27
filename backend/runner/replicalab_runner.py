@@ -43,7 +43,7 @@ def environment() -> None:
             packages[name] = metadata.version(name)
         except metadata.PackageNotFoundError:
             continue
-    cpu = platform.processor()
+    cpu = platform.processor() or platform.machine()  # Arm systems list no model name.
     try:
         for line in Path("/proc/cpuinfo").read_text().splitlines():
             if line.startswith("model name"):
@@ -99,17 +99,23 @@ def load(config: dict[str, Any]):
     frame.columns = [str(c).strip() for c in frame.columns]
     target = config["target"]
     before = len(frame)
+    split = config["split"]
+    keys = [split[k] for k in ("split_column", "group_column", "time_column") if split[k]]
+    for key in keys:
+        if empty := int(frame[key].isna().sum()):
+            fail(f"The split column {key} has {empty} empty cells, so these rows belong nowhere.")
     frame = frame[frame[target].notna()]
     if config["preprocessing"]["missing"] == "drop":
-        frame = frame.dropna()
+        # Gaps in a column the experiment does not use are no reason to lose the row.
+        frame = frame.dropna(subset=[c for c in frame.columns if c not in config["drop_columns"]])
+        if frame.empty:
+            fail("Every row has a missing value, so dropping them leaves no data.")
     y = frame[target]
     if config["task"] == "classification":
         y = y.map(as_label)
     else:
         y = y.astype(float)
-    split = config["split"]
-    not_features = {target, *config["drop_columns"]}
-    not_features |= {split[k] for k in ("split_column", "group_column", "time_column") if split[k]}
+    not_features = {target, *config["drop_columns"], *keys}
     x = frame.drop(columns=[c for c in not_features if c in frame.columns])
     if x.shape[1] == 0:
         fail("No feature columns are left.")
@@ -236,12 +242,16 @@ def sklearn_model(config, seed):
     params = dict(config["model"]["parameters"])
     if "hidden_layer_sizes" in params:
         params["hidden_layer_sizes"] = tuple(params["hidden_layer_sizes"])
-    if "random_state" in kind().get_params():
+    known = kind().get_params()
+    if "random_state" in known:
         params["random_state"] = seed
+    if kind is linear_model.LogisticRegression and "C" in params and "alpha" in known:
+        params["alpha"] = 1 / params.pop("C")  # The same setting under its new name.
     return kind(**params)
 
 
 def fit_sklearn(config, x, y, train, _validation, test, seed):
+    import numpy as np
     from sklearn.pipeline import Pipeline
 
     pipe = Pipeline([("prepare", preprocessor(config, x)), ("model", sklearn_model(config, seed))])
@@ -252,6 +262,11 @@ def fit_sklearn(config, x, y, train, _validation, test, seed):
         classes = [str(c) for c in model.classes_]
         if hasattr(model, "predict_proba"):
             scores = pipe.predict_proba(x.iloc[test])
+        elif hasattr(model, "decision_function"):
+            # Distances from the boundary rank the rows, which is all a ROC curve needs.
+            scores = pipe.decision_function(x.iloc[test])
+            if scores.ndim == 1:
+                scores = np.column_stack([-scores, scores])
     curves = [
         (i, "training_loss", float(v)) for i, v in enumerate(getattr(model, "loss_curve_", []), 1)
     ]
@@ -456,24 +471,29 @@ def reported_scores(config, y_true, y_pred, scores, classes):
     out["error_rate"] = m.zero_one_loss(y_true, y_pred)
     out["balanced_accuracy"] = m.balanced_accuracy_score(y_true, y_pred)
     out["mcc"] = m.matthews_corrcoef(y_true, y_pred)
-    averages = ["macro", "micro", "weighted"] + (["binary"] if len(classes) == 2 else [])
+    positive = config["positive_label"] or classes[-1]
+    two = len(classes) == 2 and set(y_true) <= set(classes) and positive in classes
+    averages = ["macro", "micro", "weighted"] + (["binary"] if two else [])
     for average in averages:
-        extra = {"pos_label": config["positive_label"]} if average == "binary" else {}
+        extra = {"pos_label": positive} if average == "binary" else {}
         for name, fn in (
             ("precision", m.precision_score),
             ("recall", m.recall_score),
             ("f1", m.f1_score),
         ):
             out[f"{name}_{average}"] = fn(y_true, y_pred, average=average, zero_division=0, **extra)
-    if scores is not None and len(set(y_true)) == len(classes):
-        if len(classes) == 2:
-            col = classes.index(config["positive_label"])
-            truth = [v == config["positive_label"] for v in y_true]
+    if scores is not None and set(y_true) == set(classes):
+        shares = scores.min() >= 0 and abs(scores.sum(axis=1) - 1).max() < 1e-6
+        if two:
+            col = classes.index(positive)
+            truth = [v == positive for v in y_true]
             out["roc_auc"] = m.roc_auc_score(truth, scores[:, col])
             out["pr_auc"] = m.average_precision_score(truth, scores[:, col])
         else:
-            out["roc_auc"] = m.roc_auc_score(y_true, scores, multi_class="ovr", labels=classes)
-        out["log_loss"] = m.log_loss(y_true, scores, labels=classes)
+            each = [m.roc_auc_score(y_true == c, scores[:, i]) for i, c in enumerate(classes)]
+            out["roc_auc"] = sum(each) / len(each)
+        if shares:
+            out["log_loss"] = m.log_loss(y_true, scores, labels=classes)
     return {k: float(v) for k, v in out.items()}
 
 

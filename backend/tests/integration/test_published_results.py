@@ -98,5 +98,6 @@ def test_measured_papers_reach_the_interface(client, monkeypatch):
     real_papers.run_all()
     shown = client.ok("GET", "/evaluation")["benchmarks"]
     assert {(b["benchmark"], b["split"]) for b in shown} == {
-        ("Published papers", "held-out"), ("Published papers", "fresh"), ("Published papers", "landmark")}  # fmt: skip
+        ("Published papers", "held-out"), ("Published papers", "fresh"), ("Published papers", "landmark"),
+        ("Published papers", "fresh-2"), ("Published papers", "fresh-3")}  # fmt: skip
     assert all("first run" in b["limitations"][0] for b in shown)

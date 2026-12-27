@@ -1,6 +1,6 @@
 # Verification protocol
 
-The decision is made by `verification/engine.py`, version 1.2.0. It is a pure function: the same
+The decision is made by `verification/engine.py`, version 1.3.0. It is a pure function: the same
 stored evidence always gives the same decision. No language model takes part.
 
 ## Before the first run
@@ -12,6 +12,9 @@ confidence level and correction. It is stored with a SHA-256 and a time.
 - A protocol written after a result of the project was known is marked, also in the report.
 - A published value must exist in the approved methodology, so a target cannot be invented.
 - An experiment cannot be approved with fewer seeds than the protocol asks for.
+- An experiment cannot be approved when its methodology has none of the protocol's published values.
+- While the criteria are written, the interface says how many runs give an 80% chance to notice a gap as large as the
+  tolerance. The spread comes from the last experiment, else from a standard deviation that the paper prints.
 
 ## Criteria
 
@@ -56,6 +59,10 @@ confidence level and correction. It is stored with a SHA-256 and a time.
 - "Not worse than published" follows the direction of the metric.
 - Macro, micro, weighted and binary F1 are different metrics. If a paper only says "F1", the value is
   ambiguous and not compared until a person decides.
+- A metric that fewer completed runs produced than the protocol asks for is not evaluated.
+- A stated test share against cross-validation is a deviation, unless the paper cross-validates too. With a predefined
+  split column the share is not compared, and the criterion says so.
+- A setting left at the library's default counts as equal to a paper that states this value.
 - Failed runs are disclosed. They are not part of the mean, and their number is a limitation.
 
 ## The second check

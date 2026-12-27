@@ -1,17 +1,18 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { FileInput, Plus } from "lucide-react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { FileDrop, Split } from "@/components/project-parts";
-import { Button, cx, Digest, Empty, Facts, Field, Input, Load, Notice, PageHeader, Panel, Select, Status, Table, Tag } from "@/components/ui";
+import { Button, Checkbox, cx, Digest, Empty, Facts, Field, Input, Load, Notice, PageHeader, Panel, Select, Status, Table, Tag } from "@/components/ui";
 import { api, message, type S } from "@/lib/api";
 import { bytes, value, when } from "@/lib/format";
 import { useApi, useProject, useSend } from "@/lib/hooks";
 
 type R = S<"SnapshotOut">;
 type Row = { key: string; label: string; paper: unknown; code: unknown; state: string; evidence: { file: string; line: number; code: string }[] };
-type Comparison = { rows?: Row[]; mismatches?: number; matches?: number; missing_components?: string[]; unpinned_dependencies?: string[]; methodology_version?: number };
+type Comparison = { rows?: Row[]; mismatches?: number; matches?: number; missing_components?: { component: string; why: string }[]; unpinned_dependencies?: string[]; methodology_version?: number };
 type Inspection = { files: { path: string; size: number; roles: string[] }[]; entrypoints: string[]; imports: string[]; leaks: { file: string; line: number; why: string; code: string }[]; risks: { file: string; line: number; what: string }[]; dependencies: { name: string; constraint: string; file: string }[]; models: { name: string; file: string; line: number }[]; unparsed: string[] };
 
 function AddRepository({ id, done }: { id: string; done: () => void }) {
@@ -49,7 +50,24 @@ function Source({ project, snapshot, path, line, close }: { project: string; sna
   );
 }
 
-function Detail({ r, project }: { r: R; project: string }) {
+/** Settings that the paper leaves open and the code answers with exactly one value. */
+function FillGaps({ rows, sure, snapshot, project }: { rows: Row[]; sure: string[]; snapshot: string; project: string }) {
+  // Only what a training script or a configuration file says is ticked from the start.
+  const [chosen, setChosen] = useState(rows.filter((r) => sure.includes(r.evidence[0]?.file ?? "")).map((r) => r.key));
+  const [saved, setSaved] = useState(0);
+  const picked = chosen.filter((k) => rows.some((r) => r.key === k));
+  const send = useSend(() => api<S<"MethodologyOut">>(`/projects/${project}/repositories/${snapshot}/adopt`, { json: { keys: picked } }), { then: (m) => setSaved(m.version) });
+  if (saved) return <Notice tone="good" title={`Saved as methodology version ${saved}`} action={<Link className="link" href={`/app/projects/${project}/methodology`}>Check and approve it</Link>}>Each value carries the file and the line it comes from.</Notice>;
+  if (!rows.length) return null;
+  return (
+    <Panel title="Fill gaps in the paper" icon={FileInput} note="The paper does not state these settings, but the authors' code does. Take over what you trust. It becomes a new version for you to approve.">
+      <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2">{rows.map((r) => <li key={r.key}><Checkbox checked={chosen.includes(r.key)} onChange={(e) => setChosen(e.target.checked ? [...chosen, r.key] : chosen.filter((k) => k !== r.key))} label={<>{r.label} <span className="tnum text-teal">{value(r.code).replaceAll("_", " ")}</span></>} hint={<span className="font-mono">{r.evidence[0]?.file}:{r.evidence[0]?.line}</span>} /></li>)}</ul>
+      <Button tone="primary" className="mt-5" busy={send.isPending} disabled={!picked.length} onClick={() => send.mutate()}>{picked.length === 1 ? "Use this setting" : `Use these ${picked.length} settings`}</Button>
+    </Panel>
+  );
+}
+
+function Detail({ r, project, edit }: { r: R; project: string; edit: boolean }) {
   const [file, setFile] = useState<{ path: string; line: number } | null>(null);
   const c = r.comparison as Comparison;
   const n = r.inspection as unknown as Inspection;
@@ -67,18 +85,19 @@ function Detail({ r, project }: { r: R; project: string }) {
       <Panel title="Paper and code" note={c.methodology_version ? `Compared with methodology version ${c.methodology_version}, by static inspection. Values set at run time are not visible here.` : "The comparison appears when a methodology exists."} flush>
         {c.rows?.length ? <Table label="Paper and code" head={["Detail", "Paper", "Code", "Where", "Result"]}>{c.rows.map((x) => <tr key={x.key}><td className="font-medium">{x.label}</td><td className="text-coral">{value(x.paper).replaceAll("_", " ")}</td><td className="text-teal">{value(x.code).replaceAll("_", " ")}</td><td>{x.evidence.slice(0, 2).map((e, i) => <button key={i} type="button" title={e.code} className="link block font-mono text-xs" onClick={() => open(e.file, e.line)}>{e.file}:{e.line}</button>)}</td><td><Status plain state={x.state} /></td></tr>)}</Table> : <p className="px-5 pb-5 text-mist">Nothing to compare.</p>}
       </Panel>
+      {edit ? <FillGaps key={r.id} project={project} snapshot={r.id} sure={n.files.filter((f) => f.roles.includes("training") || f.roles.includes("configuration")).map((f) => f.path)} rows={(c.rows ?? []).filter((x) => x.state === "CODE_ONLY" && !Array.isArray(x.code) && x.evidence.length)} /> : null}
       {file ? <Source key={`${file.path}${file.line}`} project={project} snapshot={r.id} path={file.path} line={file.line} close={() => setFile(null)} /> : null}
       <Panel title="Findings" note="Leakage patterns, risky calls and missing parts.">
         {findings.length || c.missing_components?.length || c.unpinned_dependencies?.length || n.unparsed.length ? (
           <ul className="space-y-3">
             {findings.map((f, i) => <li key={i}><span className="flex flex-wrap items-center gap-2"><Status plain state="WARNING" label={f.kind} /><button type="button" className="link font-mono text-xs" onClick={() => open(f.file, f.line)}>{f.file}:{f.line}</button></span><span className="text-mist">{f.text}</span></li>)}
-            {c.missing_components?.length ? <li><Status plain state="WARNING" label="Not in the repository" /><span className="block text-mist">{c.missing_components.join(", ")}</span></li> : null}
+            {c.missing_components?.length ? <li><Status plain state="WARNING" label="Not in the repository" /><ul className="text-mist">{c.missing_components.map((m) => <li key={m.component}>{m.why}</li>)}</ul></li> : null}
             {c.unpinned_dependencies?.length ? <li><Status plain state="WARNING" label="No fixed version" /><span className="block text-mist">{c.unpinned_dependencies.join(", ")}. A later release can change the results.</span></li> : null}
             {n.unparsed.length ? <li><Status plain state="WARNING" label="Could not be read" /><span className="block text-mist">{n.unparsed.join(", ")}</span></li> : null}
           </ul>
         ) : <p className="text-mist">Nothing found.</p>}
       </Panel>
-      <Panel title="Entry points">{n.entrypoints.length ? <ul className="space-y-1">{n.entrypoints.map((e) => <li key={e}><button type="button" className="link font-mono text-xs" onClick={() => open(e)}>{e}</button></li>)}</ul> : <p className="text-mist">No Python file with a main block was found.</p>}</Panel>
+      <Panel title="Entry points">{n.entrypoints.length ? <ul className="space-y-1">{n.entrypoints.map((e) => <li key={e}><button type="button" className="link font-mono text-xs" onClick={() => open(e)}>{e}</button></li>)}</ul> : <p className="text-mist">No Python file that starts on its own was found.</p>}</Panel>
     </Split>
   );
 }
@@ -98,7 +117,7 @@ export default function RepositoryPage() {
             actions={<>{all.length > 1 ? <Select aria-label="Snapshot" className="!w-auto" value={r?.id} onChange={(e) => setChosen(e.target.value)}>{all.map((x) => <option key={x.id} value={x.id}>{x.name} {x.commit_sha.slice(0, 7) || when(x.created_at)}</option>)}</Select> : null}{can("edit") && r ? <Button icon={Plus} onClick={() => setAdding(!adding)}>{adding ? "Close" : "Add code"}</Button> : null}</>} />
           <div className="space-y-5">
             {(adding || !r) && can("edit") ? <AddRepository id={id} done={() => { setAdding(false); setChosen(""); }} /> : null}
-            {r ? <Detail key={r.id} r={r} project={id} /> : can("edit") ? null : <Empty title="No repository">A researcher can add one.</Empty>}
+            {r ? <Detail key={r.id} r={r} project={id} edit={can("edit")} /> : can("edit") ? null : <Empty title="No repository">A researcher can add one.</Empty>}
           </div>
         </>
       );

@@ -363,6 +363,18 @@ def upload_repository(project_id: str, file: Upload, user: CurrentUser, db: Db) 
     return snapshot_out(s)
 
 
+@router.post("/repositories/{snapshot_id}/adopt", status_code=201, tags=["Repositories"])
+def adopt_settings(
+    project_id: str, snapshot_id: str, body: sc.AdoptIn, user: CurrentUser, db: Db
+) -> sc.MethodologyOut:
+    p = access.require_project(db, user, project_id, Can.EDIT)
+    m = artifacts.adopt(db, p, user, artifacts.get_snapshot(db, snapshot_id, project_id), body.keys)
+    db.commit()
+    verification.audit_methodology(db, m)
+    db.commit()
+    return methodology_out(db, m)
+
+
 @router.get("/repositories/{snapshot_id}/file", tags=["Repositories"])
 def read_file(
     project_id: str, snapshot_id: str, path: str, user: CurrentUser, db: Db

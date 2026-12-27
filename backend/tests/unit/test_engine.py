@@ -220,3 +220,36 @@ def test_tolerance_boundary_is_inclusive_and_relative_uses_the_published_value()
 def test_verification_is_deterministic():
     e = evidence()
     assert verify(copy.deepcopy(e)) == verify(e)
+
+
+def test_runs_without_a_value_do_not_count_as_enough_runs():
+    e = evidence()
+    e.runs[2].metrics["accuracy"]["value"] = None
+    metric = verify(e).comparisons[0]
+    assert metric["state"] == "NOT_EVALUABLE" and "2 of 3" in metric["reason"]
+    assert outcome(e) != "REPRODUCED"
+
+
+def test_a_stated_holdout_against_cross_validation_is_a_deviation():
+    e = evidence()
+    e.config["split"] |= {"method": "cross_validation", "folds": 5}
+    assert state(e, "split_match") == "FAILED"
+    e.fields["cross_validation"] = field(5)
+    assert state(e, "split_match") == "PASSED"
+
+
+def test_a_predefined_split_says_that_its_share_is_not_compared():
+    e = evidence()
+    e.config["split"] |= {"method": "predefined", "split_column": "part", "stratified": False}
+    e.fields.pop("stratified")
+    text = next(c.explanation for c in verify(e).criteria if c.key == "split_match")
+    assert "column part" in text
+
+
+def test_a_value_equal_to_the_library_default_is_no_deviation():
+    e = evidence()
+    e.config["model"]["parameters"].pop("n_estimators")
+    e.fields["hp.n_estimators"] = field(100)
+    assert state(e, "hyperparameters_match") == "PASSED"
+    e.fields["hp.n_estimators"] = field(50)
+    assert state(e, "hyperparameters_match") == "FAILED"

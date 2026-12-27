@@ -58,9 +58,9 @@ class LiveRun:
         if stream == "stdout" and text.startswith("@@progress "):
             try:
                 data = json.loads(text.removeprefix("@@progress "))
-                self.phase = {str(k)[:20]: v for k, v in list(data.items())[:8]
-                              if isinstance(v, str | int | float | bool)}  # fmt: skip
-            except (ValueError, AttributeError):
+                self.phase = {outputs.words(k, 20): outputs.small(v)
+                              for k, v in list(data.items())[:8]}  # fmt: skip
+            except (ValueError, AttributeError, RecursionError):
                 pass
             return
         if self._size < 200_000:
@@ -203,22 +203,22 @@ def _store_run(run_id: str, result: RunResult, output: Path, limits: Limits) -> 
                     reported = data if isinstance(data, dict) else {}
                 except ValueError as exc:
                     problems.append(f"metrics.json is not valid: {exc}")
-            if "predictions.csv" not in names and not reported.get("metrics"):
+            if "predictions.csv" not in names and not outputs.mapping(reported.get("metrics")):
                 state, message = R.FAILED, "The run ended without predictions or metrics."
         run.exit_code, run.failure = result.exit_code, "" if state == R.COMPLETED else message
         run.stdout, run.stderr = result.stdout, result.stderr
         run.usage, run.finished_at = result.usage, utcnow()
         run.reported_metrics = {
             k: v for k, v in ((k, outputs.finite(v)) for k, v in
-                              list((reported.get("metrics") or {}).items())[:60])
+                              list(outputs.mapping(reported.get("metrics")).items())[:60])
             if v is not None
         }  # fmt: skip
         classes = reported.get("classes")
         details |= {
-            "classes": [str(c) for c in classes][:200] if isinstance(classes, list) else None,
+            "classes": outputs.listing(classes, 200) if isinstance(classes, list) else None,
             "rows_dropped": outputs.finite(reported.get("rows_dropped")),
             "fit_seconds": outputs.finite(reported.get("fit_seconds")),
-            "features": [str(f) for f in reported.get("features") or []][:2000],
+            "features": outputs.listing(reported.get("features"), 2000),
         }
         for item in stored:
             db.add(Artifact(run_id=run.id, **item))
@@ -237,10 +237,11 @@ def _store_run(run_id: str, result: RunResult, output: Path, limits: Limits) -> 
             except ValueError:
                 seen = {}
             if isinstance(seen, dict):
-                env.python_version = str(seen.get("python", ""))[:40]
-                env.packages = {str(k)[:60]: str(v)[:40] for k, v in
-                                list((seen.get("packages") or {}).items())[:200]}  # fmt: skip
-                env.hardware = {k: seen.get(k) for k in ("cpu", "cpu_count", "machine", "platform", "gpu")}  # fmt: skip
+                env.python_version = outputs.words(seen.get("python", ""), 40)
+                env.packages = {k: outputs.words(v, 40) for k, v in
+                                list(outputs.mapping(seen.get("packages")).items())[:200]}  # fmt: skip
+                env.hardware = {k: outputs.small(seen.get(k)) for k in
+                                ("cpu", "cpu_count", "machine", "platform", "gpu")}  # fmt: skip
         project = db.get(Project, exp.project_id)
         assert project is not None
         usage.record_usage(
@@ -259,7 +260,9 @@ def _overlap(db: Session, exp: Experiment, raw: bytes) -> int | None:
     try:
         folds: Any = outputs.read_json(raw)
         frame = ds.load(Storage().path(version.digest), version.filename)
-        return max(ds.split_overlap(frame, version.target, f["train"], f["test"]) for f in folds)
+        target = exp.config.get("target") or version.target
+        unused = exp.config.get("drop_columns") or []
+        return max(ds.split_overlap(frame, target, f["train"], f["test"], unused) for f in folds)
     except (ValueError, KeyError, TypeError, IndexError):
         return None
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import { useState } from "react";
 import { api, message, type S } from "@/lib/api";
@@ -23,6 +24,22 @@ export function ProtocolFacts({ p, project }: { p: S<"ProtocolOut">; project: st
       {d.notes ? <p className="mt-3 text-mist">{d.notes}</p> : null}
     </>
   );
+}
+
+type Advice = { metric: string; std: number | null; source: string; runs: number | null; too_many: boolean; limit: number };
+
+/** Says before the experiment how many runs the chosen tolerance needs. */
+function RunsAdvice({ project, metrics, current, use }: { project: string; metrics: Protocol["metrics"]; current: number; use: (n: number) => void }) {
+  const names = useMetrics(project);
+  const valid = metrics.filter((t) => t.required && t.tolerance > 0);
+  const query = useQuery({ queryKey: ["runs", project, JSON.stringify(valid)], enabled: valid.length > 0, retry: false, placeholderData: (old) => old, queryFn: () => api<Advice[]>(`/projects/${project}/protocols/runs`, { json: { metrics: valid } }) });
+  const known = query.data?.filter((a) => a.std) ?? [];
+  if (!known.length) return null;
+  const hard = known.find((a) => a.too_many);
+  const most = known.reduce((a, b) => ((b.runs ?? 0) > (a.runs ?? 0) ? b : a));
+  const spread = (a: Advice) => (names.isFraction(a.metric) ? `${compact(a.std! * 100)} points` : compact(a.std!));
+  if (hard) return <Notice title={`More than ${hard.limit} runs would be needed`}>{names.name(hard.metric)} varies by {spread(hard)} between runs of {hard.source}. That is too much to notice a gap as small as this tolerance. Allow a larger one, or read the decision with care.</Notice>;
+  return <Notice tone="idle" title={`${most.runs} runs fit this tolerance`} action={most.runs !== current ? <Button small onClick={() => use(most.runs!)}>Use {most.runs}</Button> : undefined}>{names.name(most.metric)} varies by {spread(most)} between runs of {most.source}. With {most.runs} runs, a gap as large as the tolerance is noticed 8 times out of 10. Give the experiment at least as many seeds.</Notice>;
 }
 
 function Editor({ project, start, parent, runs, done, close }: { project: string; start: Suggestion; parent: S<"ProtocolOut"> | null; runs?: number; done: (p: S<"ProtocolOut">) => void; close: () => void }) {
@@ -53,6 +70,7 @@ function Editor({ project, start, parent, runs, done, close }: { project: string
           <Field label="Confidence level (%)">{(p) => <Input {...p} type="number" min={80} max={99.9} step="any" value={Number((d.confidence_level * 100).toPrecision(5))} onChange={(e) => setD({ ...d, confidence_level: Number(e.target.value) / 100 })} />}</Field>
           <Field label="Correction for several tests">{(p) => <Select {...p} value={d.correction} onChange={(e) => setD({ ...d, correction: e.target.value })}><option value="holm">Holm</option><option value="benjamini-hochberg">Benjamini-Hochberg</option><option value="none">None</option></Select>}</Field>
         </div>
+        <RunsAdvice project={project} metrics={d.metrics} current={d.required_runs} use={(n) => setD({ ...d, required_runs: n })} />
         <fieldset><legend className="mb-2 text-[0.8125rem] font-medium">The method must match the paper in</legend><div className="grid gap-2.5 sm:grid-cols-3">{conditions.map(([k, l]) => <Checkbox key={k} label={l} checked={d.conditions.includes(k)} onChange={(e) => setD({ ...d, conditions: e.target.checked ? [...d.conditions, k] : d.conditions.filter((x) => x !== k) })} />)}</div></fieldset>
         <Checkbox label="Require statistical equivalence" hint="The mean alone is not enough. The confidence interval has to lie inside the tolerance as well. Needs at least three runs." checked={d.equivalence_required} onChange={(e) => setD({ ...d, equivalence_required: e.target.checked })} />
         {parent ? <Field label="Why do you revise the criteria?">{(p) => <Textarea {...p} rows={2} required value={note} onChange={(e) => setNote(e.target.value)} />}</Field> : null}

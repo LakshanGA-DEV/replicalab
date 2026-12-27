@@ -1,0 +1,264 @@
+# Training scripts of public repositories, with the settings that each one uses when it is started
+# without options. They were written down from the source before the inspector saw it. Only facts are
+# stored here. The files are downloaded from GitHub at the given commit and compared by checksum.
+#
+# uses  what the inspector should find
+# also  values that are in the code for another purpose, such as the batch size of the test loader.
+#       Finding them is not an error and not a success.
+#
+# The first set was chosen: well-known scripts with different ways to pass settings. Its errors were
+# used to improve the inspector. The second set was then drawn at random (seed 20261227) from the
+# examples of PyTorch, scikit-learn and Keras and one tutorial, and read once by release 1.2.0 and by
+# the improved inspector before its errors were looked at. That is the fair comparison. The numbers
+# were written down once, by one person. Sizes of networks, such as the number of layers, are read as
+# well but were not written down, so they are not scored.
+version: repositories-1
+not_scored: [n_layers, n_heads, hidden_size, loss]
+first_runs:
+  code-chosen: {repositories: 21, values: 115, right: 73, extracted: 76}
+  code-random: {repositories: 15, values: 58, right: 54, extracted: 55, previous_release: {right: 38, extracted: 41}}
+sources:
+  - repository: kuangliu/pytorch-cifar
+    commit: 49b7aa97b0c12fe0d4054e670403a16b6b834ddd
+    split: code-chosen
+    files:
+      main.py: 4c6f2ea40e48ad05f2963efa66ff46b36b6c921f1846583dc3b213c3fcf0a2d0
+    uses: {"optimizer": ["SGD"], "learning_rate": [0.1], "batch_size": [128], "epochs": [200], "momentum": [0.9], "weight_decay": [0.0005]}
+    also: {"batch_size": [100]}
+  - repository: facebookresearch/mixup-cifar10
+    commit: eaff31ab397a90fbc0a4aac71fb5311144b3608b
+    split: code-chosen
+    files:
+      train.py: 0d7e84c44c98dab6f6993a07d502459eca7accf35875a9f9d6c5c287eb8ff432
+    uses: {"optimizer": ["SGD"], "learning_rate": [0.1], "batch_size": [128], "epochs": [200], "seeds": [0], "momentum": [0.9], "weight_decay": [0.0001]}
+    also: {"batch_size": [100], "alpha": [1.0]}
+  - repository: tkipf/pygcn
+    commit: 1600b5b748b3976413d1e307540ccc62605b4d6d
+    split: code-chosen
+    files:
+      pygcn/train.py: 59be249cb323ec1a2a7b6c1c998ff3fa77f7ea4f2a0e84fd2b957fb4cd71b12c
+    uses: {"optimizer": ["Adam"], "learning_rate": [0.01], "epochs": [200], "seeds": [42], "weight_decay": [0.0005], "dropout": [0.5]}
+  - repository: tkipf/gcn
+    commit: 39a4089fe72ad9f055ed6fdb9746abdcfebc4d81
+    split: code-chosen
+    files:
+      gcn/train.py: dab41c1c34315796ad998e1fcb4f8403719d059a970441ba358742a6bdd25136
+      gcn/models.py: d43548ab937264cf434e839dfd5768bd3e423579e48ae342608cafa4c8600c07
+    uses: {"optimizer": ["Adam"], "learning_rate": [0.01], "epochs": [200], "seeds": [123], "weight_decay": [0.0005], "dropout": [0.5]}
+  - repository: Diego999/pyGAT
+    commit: 3664f2dc90cbf971564c0bf186dc794f12446d0c
+    split: code-chosen
+    files:
+      train.py: 96133b62545af3f5f75bd53cc6219c00bbccec046dcfc6646b28c43303509dd9
+    uses: {"optimizer": ["Adam"], "learning_rate": [0.005], "epochs": [10000], "seeds": [72], "weight_decay": [0.0005], "dropout": [0.6]}
+    also: {"alpha": [0.2]}
+  - repository: bamos/densenet.pytorch
+    commit: d1cd5e1957975628286e516512c6d1c14430f810
+    split: code-chosen
+    files:
+      train.py: 5a88158cab83dd5dfdcaaea9cec45f327a87fa8df96b2289a4c95b2c89cfbff5
+    uses: {"optimizer": ["SGD"], "learning_rate": [0.1], "batch_size": [64], "epochs": [300], "seeds": [1], "momentum": [0.9], "weight_decay": [0.0001]}
+    also: {"optimizer": ["Adam", "RMSprop"], "learning_rate": [0.01, 0.001]}
+  - repository: mlflow/mlflow-example
+    commit: 0651d1c962aa35e4dd02608c51a7b0efc2412407
+    split: code-chosen
+    files:
+      train.py: 09b22ee7737da296117bc1d020c2476df374155c0f741a534b1488073a507e68
+    uses: {"seeds": [40, 42], "alpha": [0.5], "l1_ratio": [0.5]}
+    also: {"stratified": [false]}
+  - repository: pytorch/examples
+    commit: acc295dc7b90714f1bf47f06004fc19a7fe235c4
+    split: code-chosen
+    files:
+      mnist/main.py: 30a3359d1911d2d859dd090ce20be7ed132a33f508dc389f40366010b3e9ecc8
+    uses: {"optimizer": ["Adadelta"], "learning_rate": [1.0], "batch_size": [64], "epochs": [14], "seeds": [1], "dropout": [0.25, 0.5]}
+    also: {"batch_size": [1000], "gamma": [0.7]}
+  - repository: pytorch/examples
+    commit: acc295dc7b90714f1bf47f06004fc19a7fe235c4
+    split: code-chosen
+    files:
+      vae/main.py: 366116e8252ac68ef1f180cce0b3c017f5a957595d863c8d4904210a80cdab6d
+    uses: {"optimizer": ["Adam"], "learning_rate": [0.001], "batch_size": [128], "epochs": [10], "seeds": [1]}
+  - repository: titu1994/DenseNet
+    commit: 60b18584caf697fc0f78257c08509a0f020098ff
+    split: code-chosen
+    files:
+      cifar10.py: ea2d530206f94e7a42430577331888495a12f434cb64de96606fa94d87e8ee80
+    uses: {"optimizer": ["Adam"], "learning_rate": [0.001], "batch_size": [100], "epochs": [300], "dropout": [0.0]}
+    also: {"seeds": [0]}
+  - repository: karpathy/nanoGPT
+    commit: 3adf61e154c3fe3fca428ad6bc3818b27a3b8291
+    split: code-chosen
+    files:
+      train.py: 413bd97b40bb400a2a0d01230e2946f056c263ebac1b7281c2367d964a123085
+      model.py: 7c01703240dbec5d554527dc666e35b3df8391d0b117fddc07afcf325a21d11c
+    uses: {"optimizer": ["AdamW"], "learning_rate": [0.0006], "batch_size": [12], "weight_decay": [0.1], "dropout": [0.0], "seeds": [1337]}
+  - repository: keras-team/keras-io
+    commit: 7efe982e0ff7b1463a04a31eed19fce3e87515ee
+    split: code-chosen
+    files:
+      examples/vision/mnist_convnet.py: 438794ffd9e4e0bbc2f4400ad76598ce37c93481446adbdbc3529951fa2f6d67
+    uses: {"optimizer": ["Adam"], "batch_size": [128], "epochs": [15], "dropout": [0.5], "validation_fraction": [0.1]}
+  - repository: weiaicunzai/pytorch-cifar100
+    commit: 11d8418f415b261e4ae3cb1ffe20d06ec95b98e4
+    split: code-chosen
+    files:
+      train.py: e416bd4a4b729cda2a16bf2cf0563d6e6b155a9e681bd6ae6b20ecbbfcdd290e
+      conf/global_settings.py: 51a91d216d6b08055df52fc21610e9ff42d1b5be2122d08122b3edb00238c6a2
+    uses: {"optimizer": ["SGD"], "learning_rate": [0.1], "batch_size": [128], "epochs": [200], "momentum": [0.9], "weight_decay": [0.0005]}
+    also: {"gamma": [0.2]}
+  - repository: keras-team/keras-io
+    commit: 7efe982e0ff7b1463a04a31eed19fce3e87515ee
+    split: code-chosen
+    files:
+      examples/structured_data/imbalanced_classification.py: 5b777590d1fd8da83f87de2bc183165e5b998f2517db2436a4dafbe656acfdfd
+    uses: {"optimizer": ["Adam"], "learning_rate": [0.01], "batch_size": [2048], "epochs": [30], "dropout": [0.3]}
+  - repository: scikit-learn/scikit-learn
+    commit: d7914e80432c3d0ae44911ab67b4aeb0e3c2d391
+    split: code-chosen
+    files:
+      examples/classification/plot_digits_classification.py: 41d1cdf9c08608c55cebb8881dcee4bbc37f5ae05557c4b941aa612b02b39220
+    uses: {"model": ["svm"], "gamma": [0.001], "test_fraction": [0.5]}
+    also: {"stratified": [false]}
+  - repository: scikit-learn/scikit-learn
+    commit: d7914e80432c3d0ae44911ab67b4aeb0e3c2d391
+    split: code-chosen
+    files:
+      examples/ensemble/plot_gradient_boosting_regression.py: 4a664b024552243142eb2e8ec4468c007aba7bfd0ddec2367aff4e46bcd5695e
+    uses: {"model": ["gradient_boosting"], "n_estimators": [500], "max_depth": [4], "min_samples_split": [5], "learning_rate": [0.01], "test_fraction": [0.1], "seeds": [13]}
+    also: {"stratified": [false], "seeds": [42]}
+  - repository: scikit-learn/scikit-learn
+    commit: d7914e80432c3d0ae44911ab67b4aeb0e3c2d391
+    split: code-chosen
+    files:
+      examples/compose/plot_column_transformer_mixed_types.py: 2c5ea3e0f592d92c54f19ecb6064cea11991db83c57383b804cdc19199fd79dc
+    uses: {"model": ["logistic_regression"], "test_fraction": [0.2], "seeds": [0], "missing_values": ["median"], "normalization": ["standard"], "encoding": ["one-hot"]}
+    also: {"stratified": [false], "alpha": [0.01, 0.1, 1, 10]}
+  - repository: scikit-learn/scikit-learn
+    commit: d7914e80432c3d0ae44911ab67b4aeb0e3c2d391
+    split: code-chosen
+    files:
+      examples/model_selection/plot_nested_cross_validation_iris.py: 322ec4d26e1f8b3f2e7567c42671541531a88de81e5c9f8f3d3aa373f6868e52
+    uses: {"model": ["svm"], "kernel": ["rbf"], "cross_validation": [4]}
+    also: {"C": [1, 10, 100], "gamma": [0.01, 0.1]}
+  - repository: scikit-learn/scikit-learn
+    commit: d7914e80432c3d0ae44911ab67b4aeb0e3c2d391
+    split: code-chosen
+    files:
+      examples/svm/plot_rbf_parameters.py: 396ef426d23724920dbe4ebc477493729c882e49a5cfbb3cf6f90d13a2144bec
+    uses: {"model": ["svm"], "cross_validation": [5], "test_fraction": [0.2], "seeds": [42], "normalization": ["standard"]}
+    also: {"gamma": [0.1, 1, 10], "C": [0.01, 1, 100.0], "stratified": [true]}
+  - repository: scikit-learn/scikit-learn
+    commit: d7914e80432c3d0ae44911ab67b4aeb0e3c2d391
+    split: code-chosen
+    files:
+      examples/neural_networks/plot_mnist_filters.py: 5b07cecc943159ad3c22ebd47db5b523e791a46cb6b13448f4f33fdccae43582
+    uses: {"model": ["mlp"], "test_fraction": [0.7], "seeds": [0, 1], "alpha": [0.0001], "learning_rate_init": [0.2]}
+    also: {"stratified": [false], "optimizer": ["SGD"], "epochs": [8], "hidden_layer_sizes": [[40]], "learning_rate": [0.2]}
+  - repository: yunjey/pytorch-tutorial
+    commit: 0500d3df5a2a8080ccfccbc00aca0eacc21818db
+    split: code-chosen
+    files:
+      tutorials/02-intermediate/recurrent_neural_network/main.py: d273653d77f906422fb5669dc1d100b94a98ca8faacca3c18a310a5fa67d132b
+    uses: {"optimizer": ["Adam"], "learning_rate": [0.01], "batch_size": [100], "epochs": [2]}
+  - repository: pytorch/examples
+    commit: acc295dc7b90714f1bf47f06004fc19a7fe235c4
+    split: code-random
+    files:
+      imagenet/main.py: f67ca2cd730bf91afe0504694abf07b88cbd03ac8c8a0426023620d29175c158
+    uses: {"optimizer": ["SGD"], "learning_rate": [0.1], "batch_size": [256], "epochs": [90], "momentum": [0.9], "weight_decay": [0.0001]}
+    also: {"gamma": [0.1]}
+  - repository: pytorch/examples
+    commit: acc295dc7b90714f1bf47f06004fc19a7fe235c4
+    split: code-random
+    files:
+      word_language_model/main.py: 391de12bb7c6e07dbb105d47d017632bf80c01d2e5b25adbf83da9cdcdd5a862
+    uses: {"learning_rate": [20], "batch_size": [20], "epochs": [40], "dropout": [0.2], "seeds": [1111]}
+    also: {"optimizer": ["AdamW"], "batch_size": [10, 1]}
+  - repository: pytorch/examples
+    commit: acc295dc7b90714f1bf47f06004fc19a7fe235c4
+    split: code-random
+    files:
+      reinforcement_learning/actor_critic.py: 8575b51aec93f5d069be84cf6017f470851dbcb630409f0e29a7981f38014863
+    uses: {"optimizer": ["Adam"], "learning_rate": [0.03], "seeds": [543]}
+    also: {"gamma": [0.99]}
+  - repository: pytorch/examples
+    commit: acc295dc7b90714f1bf47f06004fc19a7fe235c4
+    split: code-random
+    files:
+      time_sequence_prediction/train.py: 3a5d6603cecf7bbf76f96a515dc6c9377849adeefe783edaf6f661bd02e80330
+    uses: {"optimizer": ["LBFGS"], "learning_rate": [0.8], "seeds": [0]}
+  - repository: scikit-learn/scikit-learn
+    commit: d7914e80432c3d0ae44911ab67b4aeb0e3c2d391
+    split: code-random
+    files:
+      examples/feature_selection/plot_feature_selection.py: 23571465c470a69d56b5aa4320f8473f000ab67db53d63bce7d5a214a2c87ffa
+    uses: {"model": ["svm"], "seeds": [0], "stratified": [true], "normalization": ["minmax"]}
+    also: {"seeds": [42], "test_fraction": [0.25], "k": [4]}
+  - repository: scikit-learn/scikit-learn
+    commit: d7914e80432c3d0ae44911ab67b4aeb0e3c2d391
+    split: code-random
+    files:
+      examples/inspection/plot_permutation_importance_multicollinear.py: 05014d281fc4cd8db11fa87f27b942829874b115b100c7681db474241cb22778
+    uses: {"model": ["random_forest"], "seeds": [42], "n_estimators": [100]}
+    also: {"stratified": [false], "test_fraction": [0.25]}
+  - repository: scikit-learn/scikit-learn
+    commit: d7914e80432c3d0ae44911ab67b4aeb0e3c2d391
+    split: code-random
+    files:
+      examples/model_selection/plot_cv_indices.py: 56315d014009c15000559e8161b9c88c43c53022991efa8dbf74bad54b4d9b28
+    uses: {"cross_validation": [4], "seeds": [1338]}
+    also: {"test_fraction": [0.25]}
+  - repository: scikit-learn/scikit-learn
+    commit: d7914e80432c3d0ae44911ab67b4aeb0e3c2d391
+    split: code-random
+    files:
+      examples/inspection/plot_causal_interpretation.py: cbeeef221a5c941e4574896dc8568f84ad3e3b76502986a17ae30a11021a574e
+    uses: {"model": ["linear_regression"], "test_fraction": [0.2], "seeds": [0]}
+    also: {"seeds": [32], "stratified": [false]}
+  - repository: scikit-learn/scikit-learn
+    commit: d7914e80432c3d0ae44911ab67b4aeb0e3c2d391
+    split: code-random
+    files:
+      examples/compose/plot_transformed_target.py: b216fac0057356fef3f8792ea8d5338c607d8ad65e41103aa83279e72e395e5b
+    uses: {"model": ["ridge"], "seeds": [0, 1]}
+    also: {"stratified": [false], "test_fraction": [0.25]}
+  - repository: keras-team/keras-io
+    commit: 7efe982e0ff7b1463a04a31eed19fce3e87515ee
+    split: code-random
+    files:
+      examples/vision/siamese_network.py: e001d19194b5c98b64604eaec5848848f81ea47e1eb8a635449ef18389aa1ce7
+    uses: {"optimizer": ["Adam"], "learning_rate": [0.0001], "batch_size": [32], "epochs": [10], "seeds": [42]}
+    also: {"seeds": [32]}
+  - repository: keras-team/keras-io
+    commit: 7efe982e0ff7b1463a04a31eed19fce3e87515ee
+    split: code-random
+    files:
+      examples/keras_rs/distributed_embedding_jax.py: 24c4e09f62a1e1444e7fec7b24013afb180f30aeb4230b3eb5ecf7e849f90eb4
+    uses: {"optimizer": ["Adam"], "epochs": [5], "seeds": [42]}
+    also: {"optimizer": ["Adagrad"], "batch_size": [256]}
+  - repository: keras-team/keras-io
+    commit: 7efe982e0ff7b1463a04a31eed19fce3e87515ee
+    split: code-random
+    files:
+      examples/vision/shiftvit.py: bc83ecab94f4c9275c00321176ddd9b3b2f538e2bedda18fda0999f60affc829
+    uses: {"optimizer": ["AdamW"], "learning_rate": [0.001], "batch_size": [256], "epochs": [100], "weight_decay": [0.0001], "dropout": [0.2], "seeds": [42]}
+    also: {"seeds": [1337], "batch_size": [20], "learning_rate": [1e-05]}
+  - repository: keras-team/keras-io
+    commit: 7efe982e0ff7b1463a04a31eed19fce3e87515ee
+    split: code-random
+    files:
+      examples/nlp/ner_transformers.py: 5af03f68b12934279dd715cc1512ab3ab66f3d086e236d0e103b2e68c09efca5
+    uses: {"optimizer": ["Adam"], "batch_size": [32], "epochs": [10], "dropout": [0.1]}
+  - repository: yunjey/pytorch-tutorial
+    commit: 0500d3df5a2a8080ccfccbc00aca0eacc21818db
+    split: code-random
+    files:
+      tutorials/02-intermediate/language_model/main.py: 4edc4e08c34d3cb4528589f8b6e99a4bafaadced86fd6b35adcd5f7d4afcf5cc
+    uses: {"optimizer": ["Adam"], "learning_rate": [0.002], "batch_size": [20], "epochs": [5]}
+  - repository: yunjey/pytorch-tutorial
+    commit: 0500d3df5a2a8080ccfccbc00aca0eacc21818db
+    split: code-random
+    files:
+      tutorials/01-basics/pytorch_basics/main.py: 48b9b66d899b2f47e42af38f7aa6f4a0cafea54c27caf0816e93e8fed277d512
+    uses: {"optimizer": ["SGD"], "learning_rate": [0.01], "batch_size": [64]}

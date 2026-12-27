@@ -13,6 +13,7 @@ from typing import Any
 from replicalab.core.enums import CriterionState as C
 from replicalab.core.enums import EvidenceState, Outcome
 from replicalab.planning.config import (
+    LIBRARY_DEFAULTS,
     MODEL_PARAMETERS,
     TRAINING_NAMES,
     MetricTarget,
@@ -21,7 +22,7 @@ from replicalab.planning.config import (
 from replicalab.verification import stats
 from replicalab.verification.metrics import METRICS, comparable
 
-ENGINE_VERSION = "1.2.0"
+ENGINE_VERSION = "1.3.0"
 _EPS = 1e-12
 
 CRITICAL, MAJOR, INFO = "critical", "required", "informative"
@@ -158,6 +159,13 @@ def compare_metric(target: MetricTarget, evidence: Evidence) -> dict[str, Any]:
         return out
     summary = stats.describe(values, p.confidence_level)
     out["summary"] = summary
+    if len(values) < p.required_runs:
+        # A run can complete and still have no value, such as a ROC-AUC without both classes.
+        out["reason"] = (
+            f"Only {len(values)} of {len(completed)} completed runs produced this metric. The "
+            f"protocol asks for {p.required_runs}."
+        )
+        return out
     if not summary["ok"]:
         out["reason"] = summary["reason"]
         return out
@@ -263,6 +271,7 @@ def conditions(e: Evidence) -> list[Criterion]:
         out += _repository_conditions(e, level)
     else:
         s = c["split"]
+        method = s["method"]
         pairs, open_ = [], []
         for name, key, used in (
             ("test share", "test_fraction", s["test_fraction"]),
@@ -271,8 +280,13 @@ def conditions(e: Evidence) -> list[Criterion]:
             ("stratified", "stratified", s["stratified"]),
         ):
             if key == "cross_validation":
-                used = used if s["method"] == "cross_validation" else "none"
-            elif key == "test_fraction" and s["method"] == "cross_validation":
+                used = used if method == "cross_validation" else "none"
+            elif key == "test_fraction" and method == "cross_validation":
+                # A paper that validates across folds often names the share of one fold as well.
+                if _stated(f.get("cross_validation")) or not _stated(f.get(key)):
+                    continue
+                used = f"{s['folds']}-fold cross-validation"
+            elif key in {"test_fraction", "validation_fraction"} and method == "predefined":
                 continue
             if _stated(f.get(key)):
                 pairs.append((name, f[key]["value"], used))
@@ -280,8 +294,18 @@ def conditions(e: Evidence) -> list[Criterion]:
                 open_.append(name)
         if not any(p[0] in {"test share", "folds"} for p in pairs):
             pairs = [p for p in pairs if not _equal(p[1], p[2])]
-        out.append(_condition("split_match", "Same data split", level("split_match"), pairs, open_,
-                              "The paper does not state its split sizes."))  # fmt: skip
+        empty = (
+            f"The test rows are the ones marked in the column {s['split_column']}. Their share is "
+            "not compared with the paper." if method == "predefined"
+            else "The paper does not state its split sizes."
+        )  # fmt: skip
+        split = _condition(
+            "split_match", "Same data split", level("split_match"), pairs, open_, empty
+        )
+        if split.state == C.PASSED and method in {"group", "chronological"}:
+            rule = "whole groups" if method == "group" else "the latest rows"
+            split.explanation += f" This experiment tests on {rule}. Check that the paper does too."
+        out.append(split)
 
         pre = c["preprocessing"]
         pairs, open_ = [], []
@@ -326,7 +350,8 @@ def conditions(e: Evidence) -> list[Criterion]:
                 if torch and trained in training:
                     used = training[trained]
                 elif not torch and short in accepted:
-                    used = params.get(short, "library default")
+                    known = LIBRARY_DEFAULTS.get(c["model"]["name"], {})
+                    used = params.get(short, known.get(short, "library default"))
                 else:
                     continue
             elif torch and key in {"epochs", "batch_size", "learning_rate", "optimizer"}:
@@ -338,7 +363,12 @@ def conditions(e: Evidence) -> list[Criterion]:
             else:
                 open_.append(name)
         for d in e.deviations:
-            if d["path"].startswith("model.parameters.") and d["origin"] == "DEFAULT":
+            stated = d.get("paper_value") is not None
+            if (
+                d["path"].startswith("model.parameters.")
+                and d["origin"] == "DEFAULT"
+                and not stated
+            ):
                 open_.append(d["path"].rsplit(".", 1)[1])
         out.append(_condition("hyperparameters_match", "Same hyperparameters",
                               level("hyperparameters_match"), pairs, sorted(set(open_)),

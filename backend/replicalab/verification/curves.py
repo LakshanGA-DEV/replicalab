@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from replicalab.core.errors import Invalid
 from replicalab.verification.metrics import _confusion
 
 
@@ -43,6 +44,8 @@ def diagnose(
         na_values=["", "nan", "NaN"],
     )  # A class can be called "None" or "NA".
 
+    if not {"y_true", "y_pred"} <= set(frame.columns):
+        raise Invalid("The saved predictions have no y_true and y_pred columns.")
     out: dict[str, Any] = {"task": task, "n": len(frame), "positive": positive}
     if task == "regression":
         sample = frame.sample(min(len(frame), 600), random_state=0)
@@ -52,7 +55,7 @@ def diagnose(
     out["labels"], out["confusion"] = labels, matrix.astype(int).tolist()
     columns = [c for c in frame.columns if c.startswith("score_")]
     if classes and len(classes) == 2 and len(columns) == 2:
-        positive = positive or classes[1]
+        positive = positive if positive in classes else classes[1]
         score = frame[columns[classes.index(positive)]].to_numpy(dtype=float)
         truth = (frame["y_true"] == positive).to_numpy()
         out |= threshold_curves(truth, score)

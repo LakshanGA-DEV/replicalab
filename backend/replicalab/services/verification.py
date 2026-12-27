@@ -327,7 +327,10 @@ def _same_test_rows(a: Experiment, b: Experiment) -> bool:
     if "repository" in {x["framework"], y["framework"]}:
         same = ("framework", "entrypoint", "arguments")
         return a.snapshot_id == b.snapshot_id and all(x[k] == y[k] for k in same)
-    drops = [c["preprocessing"]["missing"] == "drop" for c in (x, y)]
+    drops = [
+        c["preprocessing"]["missing"] == "drop" and sorted(c.get("drop_columns") or [])
+        for c in (x, y)
+    ]
     return x["split"] == y["split"] and x["target"] == y["target"] and drops[0] == drops[1]
 
 

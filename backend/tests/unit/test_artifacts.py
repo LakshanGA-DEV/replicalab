@@ -1,6 +1,7 @@
 """Dataset checks and static repository inspection."""
 
 import io
+import json
 import stat
 import zipfile
 
@@ -281,3 +282,108 @@ def test_unreadable_tables_say_what_to_do(tmp_path):
     f.write_text("x;y\n1,5;a\n2,5;b\n")
     with pytest.raises(Invalid, match="decimal comma"):
         ds.load(f, "t.csv")
+
+
+@pytest.mark.parametrize("leak", [
+    lambda y: y, lambda y: y.map({0: 7, 1: 3, 2: 5}), lambda y: y * 2.5 + np.linspace(0, 0.1, len(y)),
+    lambda y: pd.Series(np.arange(len(y), dtype=float)).where(y == 1),
+])  # fmt: skip
+def test_leakage_with_more_than_two_classes(leak):
+    f = table().assign(target=np.arange(200) % 3)
+    f = f.sample(frac=1, random_state=1).reset_index(drop=True)
+    assert check(f, "target_leakage")["state"] == "CLEAR"
+    found = check(f.assign(copy=leak(f["target"])), "target_leakage")
+    assert found["state"] == "DETECTED"
+    assert [c["column"] for c in found["data"]["columns"]] == ["copy"]
+
+
+def test_the_logarithm_of_a_target_is_a_leak():
+    f = table().drop(columns="target").assign(price=lambda f: np.exp(3 * f["x1"] + f["x2"]))
+    assert check(f, "target_leakage", "price")["state"] == "CLEAR"
+    found = check(f.assign(size=np.log(f["price"])), "target_leakage", "price")
+    assert found["state"] == "DETECTED"
+
+
+def test_copies_with_a_new_record_number_are_copies():
+    f = table()
+    f = pd.concat([f, f.head(7)], ignore_index=True)
+    f["record_id"] = range(len(f))
+    found = check(f, "duplicate_rows")
+    assert found["data"]["count"] == 7 and "apart from record_id" in found["explanation"]
+    assert ds.split_overlap(f, "target", [0], [200], ["record_id"]) == 1
+
+
+def test_very_large_numbers_stay_valid_json():
+    f = pd.DataFrame({"x": [1e200, -1e200, 3e180], "y": [0, 1, 0]})
+    json.dumps(ds.profile(f), allow_nan=False)
+
+
+SETTINGS = """
+import argparse
+from conf import settings
+parser = argparse.ArgumentParser()
+parser.add_argument("--lr", "--learning-rate", dest="lr", default=1e-3, type=float)
+parser.add_argument("-b", type=int, default=64)
+parser.add_argument("--nEpochs", type=int, default=30)
+args = parser.parse_args()
+params = dict(n_estimators=500, max_depth=2 * 2)
+optimizer = optim.SGD(net.parameters(), args.lr, momentum=0.9, weight_decay=5e-4)
+other = optim.Adam(net.parameters(), lr=0, betas=(0.9, 0.98))
+loader = DataLoader(data, batch_size=args.b)
+drop = nn.Dropout(settings.DROP)
+torch.manual_seed(1000 + rank)
+model = GradientBoostingClassifier(**params)
+for epoch in range(start, start + args.nEpochs):
+    pass
+"""
+
+
+def test_settings_are_followed_to_where_they_are_defined():
+    found = rp.inspect(archive({"train.py": SETTINGS, "conf/settings.py": "DROP = 0.3\n"}))
+    values = {(v["key"], v["value"]) for v in found["values"]}
+    assert values == {
+        ("learning_rate", 1e-3), ("optimizer", "SGD"), ("optimizer", "Adam"), ("hp.beta1", 0.9), ("hp.beta2", 0.98), ("hp.momentum", 0.9), ("hp.weight_decay", 5e-4),
+        ("batch_size", 64), ("epochs", 30), ("hp.dropout", 0.3), ("seeds", 1000),
+        ("hp.n_estimators", 500), ("hp.max_depth", 4),
+    }  # fmt: skip
+
+
+def test_scripts_without_a_main_block_are_entry_points():
+    loop = "for epoch in range(3):\n    loss.backward()\n"
+    library = "def train():\n    for epoch in range(3):\n        loss.backward()\n"
+    found = rp.inspect(archive({"main.py": loop, "lib.py": library}))
+    assert found["entrypoints"] == ["main.py"]
+
+
+def test_a_name_with_two_values_is_not_guessed():
+    code = "size = 32\nif big:\n    size = 64\nDataLoader(d, batch_size=size)\nMLP()\nplt.plot(x, alpha=0.5)\n"
+    found = rp.inspect(archive({"a.py": code}))
+    assert found["values"] == [] and found["models"] == []
+
+
+def test_the_latest_model_is_not_the_test_set():
+    code = "model = LogisticRegression()\nmodel.fit(latest_x, contest_y)\n"
+    assert rp.inspect(archive({"a.py": code}))["leaks"] == []
+    for args in ("X_test, y_test", "test_x", "testset", "Xtest"):
+        assert rp.inspect(archive({"a.py": f"model.fit({args})"}))["leaks"], args
+
+
+@pytest.mark.parametrize("code", [
+    "x = 10 ** 10 ** 10", "x = 2 ** 5000", "x = -'a'", "x = [1] * 10**9", "f(**{**a})", "a, (b, c) = 1, (2, 3)",
+    "range()\nfor epoch in range(): pass", "x: int", "(x := 5)", "KFold()", "SGD()", "seed()", "add_argument()",
+    "for epoch in tqdm(range(3)): pass", "Dropout()", "x = 1 / 0", "DEFINE_integer()",
+])  # fmt: skip
+def test_odd_code_is_read_without_harm(code):
+    assert rp.inspect(archive({"a.py": code}))["unparsed"] == []
+
+
+def test_a_network_of_the_authors_matches_by_its_class_name():
+    code = "class ResNet(nn.Module):\n    pass\nclass DenseNet(nn.Module):\n    pass\n"
+    found = rp.inspect(archive({"m.py": code}))
+    row = lambda model: rp.compare(found, {"model": {"value": model, "label": "Model"}})["rows"][0]
+    assert (row("resnet")["state"], row("resnet")["code"]) == ("MATCH", "ResNet")
+    # Another name says nothing: the authors may have called their network anything.
+    assert row("transformer")["state"] == "NOT_FOUND"
+    forest = rp.inspect(archive({"m.py": "RandomForestClassifier()"}))
+    fields = {"model": {"value": "svm", "label": "Model"}}
+    assert rp.compare(forest, fields)["rows"][0]["state"] == "MISMATCH"

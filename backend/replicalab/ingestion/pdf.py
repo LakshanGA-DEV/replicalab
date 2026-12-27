@@ -20,9 +20,38 @@ from replicalab.ingestion import tables
 # Smallest gap between two columns. LaTeX uses 10 points, which becomes 9.96 in the file. The space
 # between words stays below 5.
 GUTTER = 6.0
-_SIGNS = {"±", "×", "−", "·", "∼", "≈", "≤", "≥", "→"}
+_SIGNS = {"±", "×", "−", "·", "∼", "≈", "≤", "≥", "→", "↓", "↑"}
 _NUMBERED = re.compile(r"(?:Table|TABLE|Tab\.)\s*[A-Z]?\.?(?:\d+|[IVX]+)")
 _FIGURE = re.compile(r"^(?:Figure|Fig\.)\s*[A-Z]?\d+", re.I)
+
+
+def _limit_drawings(most: int = 20_000) -> None:
+    """Plots with very many points fill the memory. The text is always kept."""
+    from pdfplumber import page
+
+    device: Any = page.PDFPageAggregatorWithMarkedContent
+    original = device.paint_path
+
+    def paint_path(self: Any, *step: Any) -> None:
+        self.drawn = getattr(self, "drawn", 0) + 1  # There is one device for each page.
+        if self.drawn <= most:
+            original(self, *step)
+
+    device.paint_path = paint_path
+
+
+def _join_decimals(words: list[dict[str, Any]]) -> None:
+    """Some fonts leave gaps around the point, so that "82.03" comes as "82", "." and "03"."""
+    for i in range(1, len(words) - 1):
+        a, point, b = words[i - 1 : i + 2]
+        if (
+            point["text"] == "." and re.fullmatch(r"[-−]?\d{1,4}", a["text"]) and re.fullmatch(r"\d+", b["text"])
+            and abs(a["size"] - b["size"]) < 0.3 and abs(a["bottom"] - b["bottom"]) < 1
+            and -1 <= b["x0"] - a["x1"] <= 0.55 * a["size"]
+        ):  # fmt: skip
+            b["text"], b["x0"] = f"{a['text']}.{b['text']}", a["x0"]
+            a["text"] = point["text"] = ""
+    words[:] = [w for w in words if w["text"]]
 
 
 def _attach_small(words: list[dict[str, Any]]) -> None:
@@ -31,7 +60,28 @@ def _attach_small(words: list[dict[str, Any]]) -> None:
     Without this "5 × 10⁻⁴" reads as "5", which looks like a value and is a wrong one.
     """
     large = max((w["size"] for w in words), default=0.0)
+    decimals = [w for w in words if re.fullmatch(r"\d+\.\d+", w["text"])]
     for w in words:
+        # "82.03" with a small "1.09" beside it is a mean with its spread.
+        if re.fullmatch(r"±?\d*\.\d+", w["text"]):
+            mean = next(
+                (
+                    b for b in decimals
+                    if b["text"] and b["size"] > 1.18 * w["size"]
+                    and -1.0 <= w["x0"] - b["x1"] <= 0.8 * b["size"]
+                    and b["top"] - 1 < w["top"] and w["bottom"] < b["bottom"] + 0.4 * b["size"]
+                ),
+                None,
+            )  # fmt: skip
+            if mean is not None:
+                mean["text"] += " ± " + w["text"].lstrip("±")
+                for sign in words:  # The sign itself can be a word of its own.
+                    beside = mean["x1"] - 2 <= sign["x0"] <= w["x0"] + 1
+                    level = abs(sign["bottom"] - w["bottom"]) < 0.8 * w["size"]
+                    if sign["text"] == "±" and beside and level:
+                        sign["text"] = ""
+                mean["x1"], w["text"] = w["x1"], ""
+                continue
         if w["size"] > 0.85 * large and w["size"] > 7.5:
             continue
         base = next(
@@ -51,7 +101,7 @@ def _attach_small(words: list[dict[str, Any]]) -> None:
             started
             or (
                 re.fullmatch(r"-?\d+|-", small)
-                and re.search(r"(?:^|[^\d.])(?:10|2)$|^[Rr]$", base["text"])
+                and re.search(r"(?:^|[^\d.])(?:10|2)$|^[Rr]$|^\d(?:\.\d+)?e$", base["text"])
             )
         ):
             base["text"] += small if started else "^" + small
@@ -64,11 +114,12 @@ def _attach_small(words: list[dict[str, Any]]) -> None:
 def _rows(page: Any) -> list[list[dict[str, Any]]]:
     """Words of the page, grouped into visual rows from top to bottom."""
     # LaTeX files store no spaces, only gaps, so the word gap has to scale with the type size.
-    words = [
-        w for w in page.extract_words(extra_attrs=["size", "fontname", "upright"], x_tolerance_ratio=0.15)
-        # The stamp in the margin of arXiv papers would run into the sentences.
-        if w["upright"] or w["x1"] >= 0.12 * page.width
-    ]  # fmt: skip
+    words = page.extract_words(extra_attrs=["size", "fontname", "upright"], x_tolerance_ratio=0.15)
+    # The stamp in the margin of arXiv papers and labels printed upwards beside a table would run
+    # into the text as single letters. On a page that is turned as a whole, everything stays.
+    turned = sum(not w["upright"] for w in words) > 0.5 * len(words)
+    words = [w for w in words if w["upright"] or (turned and w["x1"] >= 0.12 * page.width)]
+    _join_decimals(words)
     _attach_small(words)
     rows: list[list[dict[str, Any]]] = []
     for w in sorted(words, key=lambda w: (round(w["top"]), w["x0"])):
@@ -92,7 +143,36 @@ def _rows(page: Any) -> list[list[dict[str, Any]]]:
         if touching:
             min(touching, key=lambda r: r[0]["top"]).extend(lone)
             rows.remove(lone)
+    # A raised footnote mark on a line of its own would end the caption it belongs to.
+    rows = [r for r in rows if not all(re.fullmatch(r"[*†‡∗§¶]+", w["text"]) for w in r)]
     return [_glue(sorted(row, key=lambda w: w["x0"])) for row in rows]
+
+
+def _upwards(page: Any) -> list[dict[str, Any]]:
+    """Labels printed upwards beside a table, such as "Test error" next to five rows."""
+    chars = [c for c in page.chars if not c["upright"] and c["x0"] >= 0.06 * page.width]
+    if not chars or len(chars) > 0.5 * len(page.chars):
+        return []
+    lines: list[list[dict[str, Any]]] = []
+    for c in sorted(chars, key=lambda c: (round(c["x0"]), -c["bottom"])):
+        last = lines[-1][-1] if lines else None
+        gap = last["top"] - c["bottom"] if last else 0.0
+        if last and abs(last["x0"] - c["x0"]) < 1.5 and -1.0 <= gap < 1.6 * c["size"]:
+            lines[-1].append(c)
+        else:
+            lines.append([c])
+    out = []
+    for line in lines:
+        text, before = "", None
+        for c in line:
+            if before is not None and before["top"] - c["bottom"] > 0.15 * c["size"]:
+                text += " "
+            text, before = text + c["text"], c
+        if len(re.findall(r"[^\W\d_]", text)) >= 2:
+            out.append({"text": " ".join(text.split()), "x0": min(c["x0"] for c in line),
+                        "x1": max(c["x1"] for c in line), "top": line[-1]["top"],
+                        "bottom": line[0]["bottom"]})  # fmt: skip
+    return out
 
 
 def _margin(page: Any) -> str:
@@ -120,6 +200,14 @@ def _glue(row: list[dict[str, Any]]) -> list[dict[str, Any]]:
         ):
             prev["text"] += w["text"]
             prev["x1"] = max(prev["x1"], w["x1"])
+        elif (  # Small capitals: a large "C" and then "LASS" in smaller type.
+            0.6 * prev["size"] < w["size"] < 0.92 * prev["size"]
+            and w["x0"] - prev["x1"] < 0.12 * prev["size"]
+            and re.fullmatch(r"[^\W\d_]", prev["text"][-1:]) and prev["text"][-1:].isupper()
+            and re.match(r"[^\W\d_]{2,}", w["text"]) and w["text"].isupper()
+        ):  # fmt: skip
+            prev["text"] += w["text"]
+            prev["x1"], prev["bottom"] = w["x1"], max(prev["bottom"], w["bottom"])
         elif (  # "0.736 4": some journals write a thin space after three decimals.
             re.fullmatch(r"\d*\.\d{3}", prev["text"])
             and re.fullmatch(r"\d{1,3}", w["text"])
@@ -203,6 +291,9 @@ def _ruled(page: Any) -> list[dict[str, Any]]:
         cells = [c for r in rows for c in r]
         if sum(map(bool, cells)) < 0.5 * len(cells):
             continue
+        # Lines around blocks of rows are no grid: "79.8 80.1 79.9 80.6" in one cell.
+        if sum(len([v for v in c.split() if tables.is_value(v)]) >= 4 for c in cells) >= 2:
+            continue
         out.append({"rows": rows, "box": found.bbox})
     return out
 
@@ -215,7 +306,7 @@ def _tables(
         for e in page.edges
         if e["orientation"] == "h" and e["x1"] - e["x0"] > 10
     ][:3000]
-    captioned = tables.read(rows, float(page.width), two_columns, rules)
+    captioned = tables.read(rows, float(page.width), two_columns, rules, _upwards(page))
     values = lambda t: sum(tables.is_value(c) for r in t["rows"] for c in r)
     out = []
     grids = _ruled(page)
@@ -324,4 +415,5 @@ def _limit(memory_mb: int, seconds: int) -> None:
 
 if __name__ == "__main__":
     _limit(int(sys.argv[3]), int(sys.argv[4]))
+    _limit_drawings()
     json.dump(read(Path(sys.argv[1]), int(sys.argv[2])), sys.stdout)

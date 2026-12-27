@@ -4,7 +4,12 @@ import pytest
 from pydantic import ValidationError
 
 from replicalab.planning import planner
-from replicalab.planning.config import TRAINING_NAMES, ExperimentConfig, TrainingConfig
+from replicalab.planning.config import (
+    LIBRARY_DEFAULTS,
+    TRAINING_NAMES,
+    ExperimentConfig,
+    TrainingConfig,
+)
 
 ANALYSIS = {"target": "digit", "task": "classification", "class_count": 10}
 
@@ -76,3 +81,62 @@ def test_an_attention_network_over_many_columns_is_estimated_as_slower():
     )
     few, many = (planner.estimate(config, 2000, c, 10_000)["cpu_seconds"] for c in (5, 65))
     assert many > few
+
+
+def test_the_table_of_library_defaults_is_what_scikit_learn_uses():
+    from sklearn import ensemble, linear_model, neighbors, neural_network, svm, tree
+
+    kinds = {
+        "logistic_regression": linear_model.LogisticRegression, "ridge": linear_model.Ridge,
+        "random_forest": ensemble.RandomForestClassifier, "extra_trees": ensemble.ExtraTreesClassifier,
+        "gradient_boosting": ensemble.GradientBoostingClassifier, "svm": svm.SVC,
+        "knn": neighbors.KNeighborsClassifier, "decision_tree": tree.DecisionTreeClassifier,
+        "mlp": neural_network.MLPClassifier,
+    }  # fmt: skip
+    assert set(kinds) == set(LIBRARY_DEFAULTS)
+    for name, known in LIBRARY_DEFAULTS.items():
+        real = kinds[name]().get_params()
+        for key, value in known.items():
+            if name == "logistic_regression" and key == "C" and "alpha" in real:
+                assert 1 / (real["alpha"] or 1.0) == value  # Newer releases call it alpha = 1 / C.
+                continue
+            used = list(real[key]) if isinstance(real[key], tuple) else real[key]
+            assert used == value, f"{name}.{key}"
+
+
+@pytest.mark.parametrize(("name", "value"), [
+    ("hp__n_estimators", -5), ("hp__n_estimators", "many"), ("hp__max_depth", 0), ("test_fraction", 1.5),
+    ("cross_validation", 2.5), ("cross_validation", 10**9), ("seeds", [-1, "a", 2**40]),
+])  # fmt: skip
+def test_one_unusable_value_does_not_stop_the_plan(name, value):
+    config, origins, gaps = planner.draft(stated(model="random_forest", **{name: value}), ANALYSIS)
+    assert config.model.name == "random_forest"
+    said = " ".join(gaps) + " ".join(o["note"] for o in origins.values())
+    assert "cannot use it" in said or "left out" in said
+
+
+def test_shares_that_leave_no_training_data_are_corrected():
+    config, _, gaps = planner.draft(
+        stated(model="random_forest", test_fraction=0.5, validation_fraction=0.5), ANALYSIS
+    )
+    assert config.split.validation_fraction == 0 and config.split.test_fraction == 0.5
+    assert any("no training data" in g for g in gaps)
+
+
+def test_a_classifier_is_not_planned_for_a_regression_target():
+    analysis = {"target": "price", "task": "regression"}
+    config, _, gaps = planner.draft(stated(model="logistic_regression"), analysis)
+    assert config.model.name != "logistic_regression"
+    assert any("cannot be used for regression" in g for g in gaps)
+
+
+def test_old_and_default_names_of_settings_are_understood():
+    config, origins, _ = planner.draft(
+        stated(model="random_forest", hp__max_features="auto"), ANALYSIS
+    )
+    assert config.model.parameters["max_features"] == "sqrt"
+    _, origins, _ = planner.draft(
+        stated(model="svm", hp__gamma="scale", hp__kernel="RBF"), ANALYSIS
+    )
+    assert "on its own" in origins["model.parameters.gamma"]["note"]
+    assert origins["model.parameters.kernel"]["value"] == "rbf"

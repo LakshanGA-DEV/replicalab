@@ -1,6 +1,8 @@
 """The complete journey over HTTP with real runs, and what must not be possible on the way."""
 
+import io
 import json
+import zipfile
 
 import pytest
 
@@ -477,3 +479,46 @@ def test_time_in_a_stage_counts_only_finished_parts():
     assert seconds_in(moves, {"QUEUED"}) == 3
     assert seconds_in(moves, {"EVALUATING"}) is None
     assert seconds_in([], {"RUNNING"}) is None
+
+
+def test_gaps_of_the_paper_can_be_filled_from_the_code(lab):
+    lab.paper()
+    code = (
+        b"learning_rate = 0.03\nbatch_size = 64\nseed = 7\nepochs = 5\nepochs = 9\nmodel.fit(x)\n"
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as z:
+        z.writestr("train.py", code)
+    snapshot = lab.ok("POST", "/repositories/upload", 201,
+                      files={"file": ("code.zip", buffer.getvalue(), "application/zip")})  # fmt: skip
+    rows = {r["key"]: r["state"] for r in snapshot["comparison"]["rows"]}
+    assert rows["learning_rate"] == rows["batch_size"] == rows["epochs"] == "CODE_ONLY"
+    url = f"/repositories/{snapshot['id']}/adopt"
+    # Two values, and a value the paper itself states: neither may be taken over.
+    for key in ("epochs", "test_fraction", "nonsense"):
+        assert lab.ok("POST", url, 409, json={"keys": [key]})["error"]["code"] == "not_adoptable"
+    before = lab.ok("GET", "/methodologies/latest")
+    m = lab.ok("POST", url, 201, json={"keys": ["learning_rate", "batch_size"]})
+    fields = {f["key"]: f for f in m["fields"]}
+    assert m["version"] == before["version"] + 1 and m["approved_at"] is None
+    assert fields["learning_rate"]["value"] == 0.03 and fields["batch_size"]["value"] == 64
+    assert fields["learning_rate"]["state"] == "USER_SUPPLIED"
+    assert "train.py, line 1" in fields["learning_rate"]["explanation"]
+    again = lab.ok("GET", "/repositories")[0]["comparison"]
+    assert {r["key"]: r["state"] for r in again["rows"]}["learning_rate"] == "MATCH"
+
+
+def test_the_number_of_runs_is_advised_before_the_experiment(lab):
+    data = lab.ready()
+    s = lab.ok("GET", "/protocols/suggestion")
+    wide = [m | {"tolerance": 0.05} for m in s["metrics"]]
+    tight = [m | {"tolerance": 0.0001} for m in s["metrics"]]
+    first = lab.ok("POST", "/protocols/runs", json={"metrics": wide})[0]
+    assert first["source"] == "the paper" and first["std"] > 0 and 2 <= first["runs"] <= 50
+    none = lab.ok("POST", "/protocols/runs", json={"metrics": tight})[0]
+    assert none["runs"] is None and none["too_many"]
+    lab.run(lab.experiment(data["id"]), lab.protocol())
+    assert (
+        lab.ok("POST", "/protocols/runs", json={"metrics": wide})[0]["source"]
+        == "the last experiment"
+    )

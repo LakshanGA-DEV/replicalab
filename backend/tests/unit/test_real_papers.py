@@ -12,7 +12,7 @@ EVIDENCE = Candidate(0, "", 0, 1, "Table 1")
 
 def test_every_paper_has_a_checksum_an_address_and_answers():
     data = real_papers.load()
-    assert len({p["id"] for p in data["papers"]}) == len(data["papers"]) == 23
+    assert len({p["id"] for p in data["papers"]}) == len(data["papers"]) == 47
     for p in data["papers"]:
         assert p["split"] in data["first_runs"] and len(p["sha256"]) == 64
         source = (
@@ -44,7 +44,7 @@ def test_a_set_that_is_out_of_reach_does_not_stop_the_others(monkeypatch, capsys
         return {"split": split}
 
     monkeypatch.setattr(real_papers, "run", run)
-    assert set(real_papers.run_all(save=False)) == {"held-out", "fresh"}
+    assert set(real_papers.run_all(save=False)) == {"held-out", "fresh", "fresh-2", "fresh-3"}
     assert "Skipped the set landmark: arXiv is not responding." in capsys.readouterr().err
 
 

@@ -35,5 +35,6 @@ def test_the_numbers_printed_in_the_demo_paper_were_measured():
 def test_saved_results_reach_the_interface(client):
     benchmark.run_all("development")
     shown = client.ok("GET", "/evaluation")["benchmarks"]
-    assert {b["benchmark"] for b in shown} == {"Methodology extraction", "Reproduction decisions"}
+    assert {b["benchmark"] for b in shown} == {
+        "Methodology extraction", "Reproduction decisions", "Dataset problems"}  # fmt: skip
     assert all(b["limitations"] and b["examples"] for b in shown)

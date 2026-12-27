@@ -24,12 +24,14 @@ from replicalab.db.models import (
     Project,
     Protocol,
     User,
+    VerificationResult,
     Worker,
     utcnow,
 )
 from replicalab.planning import planner
-from replicalab.planning.config import ExperimentConfig, Limits, ProtocolDefinition
+from replicalab.planning.config import ExperimentConfig, Limits, MetricTarget, ProtocolDefinition
 from replicalab.services import artifacts, audit, jobs, papers, usage
+from replicalab.verification import stats
 from replicalab.verification.metrics import METRICS, describe
 
 WORKER_TIMEOUT = timedelta(seconds=30)
@@ -165,6 +167,7 @@ def validate(db: Session, exp: Experiment, user: User) -> None:
         profile=v.profile, inspection=snapshot.inspection if snapshot else None,
         blob_ok=storage.verify(v.digest), est=exp.estimate, workers=online_workers(db),
         archive_ok=storage.verify(snapshot.archive_digest) if snapshot else False,
+        analysis=v.analysis,
     )  # fmt: skip
     exp.preflight = checks
     blocked = [c for c in checks if c["state"] == "BLOCKED"]
@@ -190,6 +193,15 @@ def approve(
         raise Conflict("Lock the verification protocol first.", code="protocol_not_locked")
     if audit.digest_of(protocol.definition) != protocol.digest:
         raise Conflict("The protocol does not match its digest.", code="protocol_changed")
+    m = db.get(Methodology, exp.methodology_id)
+    known = {(r.metric, round(r.value, 12)) for r in m.results} if m else set()
+    if not any((t["published_metric"], round(t["published_value"], 12)) in known
+               for t in protocol.definition["metrics"]):  # fmt: skip
+        raise Conflict(
+            f"This plan rests on methodology version {m.version if m else 0}, which has none of the "
+            "published values of this protocol. Make a new plan from the current methodology.",
+            code="methodology_changed",
+        )
     seeds = exp.config["seeds"]
     if len(seeds) < protocol.definition["required_runs"]:
         raise Conflict(
@@ -281,6 +293,32 @@ def suggest_protocol(db: Session, project: Project) -> dict[str, Any]:
              "tolerance_kind": "absolute" if step == 0.02 else "relative"}
         )  # fmt: skip
     return {"metrics": targets, "skipped": skipped, "results_seen": results_seen(db, project.id)}
+
+
+MOST_RUNS = 50
+
+
+def advise_runs(db: Session, project: Project, targets: list[MetricTarget]) -> list[dict[str, Any]]:
+    """The spread between runs is taken from the last experiment, else from the paper."""
+    last = db.scalars(select(VerificationResult).where(VerificationResult.project_id == project.id)
+                      .order_by(VerificationResult.created_at.desc()).limit(1)).first()  # fmt: skip
+    m = papers.latest(db, project.id)
+    out = []
+    for t in targets:
+        std, source = None, ""
+        for c in last.comparisons if last else []:
+            if c["metric"] == t.metric and (c.get("summary") or {}).get("std"):
+                std, source = c["summary"]["std"], "the last experiment"
+        if std is None and m:
+            r = next((r for r in m.results if r.metric == t.published_metric and r.spread
+                      and r.spread_kind == "standard deviation"
+                      and abs(r.value - t.published_value) <= 1e-9 * max(1, abs(r.value))), None)  # fmt: skip
+            std, source = (r.spread, "the paper") if r else (None, "")
+        margin = t.tolerance * (abs(t.published_value) if t.tolerance_kind == "relative" else 1)
+        runs = stats.runs_needed(margin / std, limit=MOST_RUNS) if std else None
+        out.append({"metric": t.metric, "std": std, "source": source, "runs": runs,
+                    "too_many": bool(std) and runs is None, "limit": MOST_RUNS})  # fmt: skip
+    return out
 
 
 def results_seen(db: Session, project_id: str) -> bool:

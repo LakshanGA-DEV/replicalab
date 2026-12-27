@@ -1,4 +1,4 @@
-# Release report, version 1.2.0
+# Release report, version 1.3.0
 
 1. **Capabilities.** Papers, methodology with evidence, data and code inspection, graph, plans,
    isolated experiments, verification, second check, reports, teams.
@@ -8,10 +8,11 @@
    eight controlled experiments got the right decision. No published paper was reproduced yet. Residual networks
    trained on handwritten digits show the effect that the ResNet paper describes: 2.11% error with shortcuts and
    47.94% without, at 36 layers.
-4. **Automatic extraction.** On published papers it had never seen, 94% to 95% of the extracted table values
-   were right and 42% to 51% of the printed ones were found (8 random papers, 3 famous ones). F1 0.977 on held-out synthetic documents. Details:
+4. **Automatic extraction.** On 12 random published papers that it had never seen, 79% of the extracted table values
+   were right and 56% of the printed ones were found (version 1.2.0 on the same papers: 70% and 43%). The goal of 90% right is
+   not reached. Settings of unseen public scripts: 98% right, 93% found. F1 0.977 on held-out synthetic documents. Details:
    [evaluation](AI_EVALUATION_FRAMEWORK.md).
-5. **Interface.** Rebuilt after the design picture. 31 pages, two themes, three sizes, no violation found by axe-core. No test with
+5. **Interface.** Unchanged design, four new functions. 31 pages, two themes, three sizes, no violation found by axe-core. No test with
    people and no screen reader.
 6. **Security.** Attacks in the threat model were tried and stopped. Remaining risks are listed there.
 7. **Performance.** About 40 requests per second for one process on two shared cores. A run of one

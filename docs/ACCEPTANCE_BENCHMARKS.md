@@ -10,6 +10,9 @@
 | 6 | Quotes exist in the document | The same | 100% | 52 of 52 | |
 | 7 | Results tables of real papers never seen before | 8 papers, 357 values, first run | None was set before this run. For the next set: precision 0.90 | Precision 0.938, recall 0.423 | Machine learning only, one annotation |
 | 7b | All results tables of three famous papers, first run | 3 papers, 277 values | Precision 0.90 | Precision 0.953, recall 0.513 | Chosen papers, not a random sample |
+| 7d | Results of 24 more random papers, first run | 664 and 520 values | Precision 0.90, set after row 7 | **Not reached.** Version 1.2.0: precision 0.584 and 0.702, recall 0.226 and 0.425. Improved reader on the second of them: 0.789 and 0.560 | Machine learning only, one annotation |
+| 7e | Settings of 15 random public scripts, first run | 58 settings | None was set before | Precision 0.982, recall 0.931 | Mostly examples |
+| 7f | Problems put into public datasets | 57 cases, 30 clean checks | None was set before | 57 noticed, 0 false alarms, after improvement | Same author for problems and checks |
 | 7c | A deep network with shortcuts learns, the same one without fails | Digits, 5 seeds each, Docker | Error of the first at most half of the second | 2.11% and 47.94% | Small dataset for tables, not CIFAR-10. The threshold was written down after the run |
 | 8 | Metrics equal scikit-learn | Random inputs | Relative difference below 1e-6 | Passed | |
 | 9 | Statistics equal statsmodels and SciPy | Random inputs | Rounding | Passed | |

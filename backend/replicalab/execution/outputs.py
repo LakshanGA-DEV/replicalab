@@ -62,15 +62,45 @@ def read_json(raw: bytes) -> dict[str, Any] | list[Any]:
 
     if len(raw) > 200 * 1024 * 1024:
         raise ValueError("The file is too large.")
-    data = json.loads(raw, parse_constant=reject)
+    try:
+        data = json.loads(raw, parse_constant=reject)
+    except RecursionError as exc:
+        raise ValueError("The file is nested too deeply.") from exc
     if not isinstance(data, dict | list):
         raise ValueError("Unexpected content.")
     return data
 
 
 def finite(value: Any) -> float | None:
-    ok = isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
-    return float(value) if ok else None
+    if not isinstance(value, int | float) or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:  # JSON allows whole numbers of any length.
+        return None
+    return number if math.isfinite(number) else None
+
+
+def words(value: Any, limit: int = 200) -> str:
+    """Text for the database, which cannot store the null character."""
+    return str(value).replace("\x00", "")[:limit]
+
+
+def mapping(value: Any) -> dict[str, Any]:
+    return {words(k, 60): v for k, v in value.items()} if isinstance(value, dict) else {}
+
+
+def listing(value: Any, limit: int) -> list[str]:
+    return [words(v) for v in value[:limit]] if isinstance(value, list) else []
+
+
+def small(value: Any) -> str | int | float | bool | None:
+    """A value from a run that is safe to keep in a JSON column and to send to a browser."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and abs(value) < 2**53:
+        return value
+    return words(value) if isinstance(value, str) else finite(value)
 
 
 def curves(raw: bytes, limit: int = 20_000) -> list[dict[str, Any]]:
@@ -83,8 +113,8 @@ def curves(raw: bytes, limit: int = 20_000) -> list[dict[str, Any]]:
             step, fold = int(row["step"]), int(row.get("fold") or 0)
         except (KeyError, TypeError, ValueError):
             continue
-        if math.isfinite(value) and fold == 0:
-            out.append({"step": step, "name": str(row["name"])[:40], "value": value})
+        if math.isfinite(value) and fold == 0 and 0 <= step < 2**31:
+            out.append({"step": step, "name": words(row["name"], 40), "value": value})
     return out
 
 
@@ -93,7 +123,7 @@ def evaluate(
     wanted: list[str], classes: list[str] | None,
 ) -> list[dict[str, Any]]:  # fmt: skip
     """Recompute metrics from predictions. Falls back to reported values, clearly marked."""
-    theirs = {k: finite(v) for k, v in (reported.get("metrics") or {}).items()}
+    theirs = {k: finite(v) for k, v in mapping(reported.get("metrics")).items()}
     results: list[dict[str, Any]] = []
     if predictions is None:
         for key in dict.fromkeys([*wanted, *theirs]):
@@ -119,6 +149,8 @@ def evaluate(
     if score_columns and (not classes or len(classes) != len(score_columns)):
         score_columns = []
     folds = frame["fold"] if "fold" in frame else pd.Series(0, index=frame.index)
+    if folds.isna().any():
+        raise ValueError("predictions.csv has rows without a fold.")
     for key, spec in mt.METRICS.items():
         if spec.task != task:
             continue

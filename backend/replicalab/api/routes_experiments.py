@@ -248,6 +248,14 @@ def suggest_protocol(project_id: str, user: CurrentUser, db: Db) -> dict[str, An
     return experiments.suggest_protocol(db, access.require_project(db, user, project_id, Can.EDIT))
 
 
+@router.post(P + "/protocols/runs", tags=["Verification"])
+def advise_runs(
+    project_id: str, body: sc.RunsIn, user: CurrentUser, db: Db
+) -> list[dict[str, Any]]:
+    """How many runs it takes to notice a gap as large as each tolerance."""
+    return experiments.advise_runs(db, access.require_project(db, user, project_id), body.metrics)
+
+
 @router.post(P + "/protocols", status_code=201, tags=["Verification"])
 def create_protocol(
     project_id: str, body: sc.ProtocolIn, user: CurrentUser, db: Db

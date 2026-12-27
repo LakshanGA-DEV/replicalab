@@ -192,6 +192,7 @@ the machine-readable one at `/api/openapi.json`.
 | GET | `/projects/{project_id}/repositories` | List Repositories |
 | POST | `/projects/{project_id}/repositories/github` | Add Github |
 | POST | `/projects/{project_id}/repositories/upload` | Upload Repository |
+| POST | `/projects/{project_id}/repositories/{snapshot_id}/adopt` | Adopt Settings |
 | GET | `/projects/{project_id}/repositories/{snapshot_id}/file` | Read File |
 | GET | `/repositories` | All Repositories |
 
@@ -216,6 +217,7 @@ the machine-readable one at `/api/openapi.json`.
 | POST | `/projects/{project_id}/experiments/{experiment_id}/verify` | Recomputes from stored evidence. The earlier decision stays in the history. |
 | GET | `/projects/{project_id}/protocols` | List Protocols |
 | POST | `/projects/{project_id}/protocols` | Create Protocol |
+| POST | `/projects/{project_id}/protocols/runs` | How many runs it takes to notice a gap as large as each tolerance. |
 | GET | `/projects/{project_id}/protocols/suggestion` | Suggest Protocol |
 | POST | `/projects/{project_id}/protocols/{protocol_id}/lock` | Lock Protocol |
 | GET | `/projects/{project_id}/verifications` | List Verifications |

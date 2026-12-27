@@ -444,3 +444,114 @@ def test_every_quote_of_a_table_is_a_printed_row(tmp_path):
     for r in e.results:
         rows = [" | ".join(c for c in row if c) for row in e.sections[r.evidence.section].rows]
         assert r.evidence.quote in rows
+
+
+HEAD = ["Method", "Accuracy (%)", "F1 (%)"]
+
+
+def test_a_small_number_beside_a_mean_is_its_spread(tmp_path):
+    p = Page()
+    p.text(72, 100, "Table 1: Accuracy and F1 on the test set.")
+    y = p.table(
+        124, [72, 200, 320], [HEAD, ["Alpha", "82.03", "79.87"], ["Beta", "77.44", "75.54"]]
+    )
+    for x, row, small in [(200, 0, "1.09"), (320, 0, "1.11"), (200, 1, "2.81"), (320, 1, "1.98")]:
+        p.text(x + 23, 142 + 12 * row, small, 6)
+    p.prose(72, y + 30, 460, 6)
+    found = p.results(tmp_path)
+    assert {(r.model, r.metric, r.value, r.spread) for r in found} == {
+        ("Alpha", "accuracy", 0.8203, 0.0109), ("Alpha", "f1", 0.7987, 0.0111),
+        ("Beta", "accuracy", 0.7744, 0.0281), ("Beta", "f1", 0.7554, 0.0198),
+    }  # fmt: skip
+
+
+def test_a_number_split_at_its_point_is_one_number(tmp_path):
+    p = Page()
+    p.text(72, 100, "Table 1: Accuracy on the test set.")
+    y = p.table(124, [72, 200], [HEAD[:2], ["Alpha", "82"], ["Beta", "77"]])
+    for row, rest in enumerate(["03", "44"]):
+        p.text(211.5, 142 + 12 * row, ".")
+        p.text(215.5, 142 + 12 * row, rest)
+    p.prose(72, y + 30, 460, 6)
+    assert {(r.model, r.value) for r in p.results(tmp_path)} == {
+        ("Alpha", 0.8203),
+        ("Beta", 0.7744),
+    }
+
+
+def test_a_heading_that_starts_with_algorithm_is_no_caption(tmp_path):
+    p = Page()
+    p.text(72, 100, "Table 1. Accuracy of few-shot learning.", 9)
+    y = p.table(124, [72, 200, 320], [
+        ["Algorithm", "5-way 1-shot", "5-way 5-shot"], ["Alpha", "48.70", "63.11"], ["Beta", "51.80", "68.10"],
+    ])  # fmt: skip
+    p.prose(72, y + 30, 460, 6)
+    assert {r.value for r in p.results(tmp_path)} == {0.487, 0.6311, 0.518, 0.681}
+
+
+def test_an_improvement_in_brackets_is_not_a_result(tmp_path):
+    p = Page()
+    p.text(72, 100, "Table 1: Accuracy on two tasks, with the change against the baseline.")
+    y = p.table(124, [72, 200, 250, 340, 390], [
+        ["Method", "Task A", "", "Task B", ""], ["Alpha", "79.3", "(+7.9%)", "82.5", "(+4.2%)"],
+        ["Beta", "78.1", "(+9.2%)", "79.1", "(+8.1%)"],
+    ])  # fmt: skip
+    p.prose(72, y + 30, 460, 6)
+    assert sorted(r.value for r in p.results(tmp_path)) == [0.781, 0.791, 0.793, 0.825]
+
+
+def test_a_method_that_is_called_like_a_metric(tmp_path):
+    p = Page()
+    p.text(72, 100, "Table 1: Top-1 accuracy (%) on the test set.")
+    rows = [
+        [n, f"{80 + i}.5"] for i, n in enumerate(["SimCLR", "BYOL", "DINO", "BEiT", "MAE", "CAE"])
+    ]
+    y = p.table(124, [72, 200], [["Method", "ViT-B"], *rows])
+    p.prose(72, y + 30, 460, 6)
+    found = p.results(tmp_path)
+    assert {(r.model, r.metric) for r in found} == {(n, "accuracy") for n, _ in rows}
+
+
+def test_labels_printed_upwards_say_what_the_rows_hold(tmp_path):
+    p = Page()
+    p.text(72, 100, "Table 1: Test error and running time of three methods.")
+    names = ["Alpha", "Beta", "Gamma"]
+    rows = [[n, f"0.{12 + i}", f"0.{22 + i}"] for i, n in enumerate(names)]
+    rows += [[n, f"{31 + i}.5", f"{41 + i}.5"] for i, n in enumerate(names)]
+    y = p.table(124, [100, 220, 320], [["Method", "Bank", "Iris"], *rows])
+    for text, at in (("Test error", 163), ("Test time", 199)):
+        p.c.saveState()
+        p.c.translate(86, 792 - at)
+        p.c.rotate(90)
+        p.c.setFont("Times-Roman", 7)
+        p.c.drawString(0, 0, text)
+        p.c.restoreState()
+    p.prose(72, y + 30, 460, 6)
+    found = p.results(tmp_path)
+    assert {r.value for r in found} == {0.12, 0.13, 0.14, 0.22, 0.23, 0.24}
+    assert {r.metric for r in found} == {"error_rate"}
+
+
+def test_a_plot_with_very_many_points_does_not_fill_the_memory(tmp_path):
+    p = Page()
+    for i in range(60_000):
+        p.c.rect(100 + i % 300, 200 + i % 211, 1, 1, stroke=0, fill=1)
+    p.text(72, 100, "Table 1: Accuracy on the test set.")
+    y = p.table(124, [72, 200], [HEAD[:2], ["Alpha", "82.0"], ["Beta", "77.4"]])
+    p.prose(72, y + 300, 460, 9)
+    p.c.save()
+    path = tmp_path / "page.pdf"
+    path.write_bytes(p.out.getvalue())
+    out = pdf.parse(path, max_pages=5, timeout=60, memory_mb=1024)
+    assert {r.value for r in rules.extract(out).results} == {0.82, 0.774}
+
+
+def test_a_learning_rate_without_its_exponent_is_left_out(tmp_path):
+    p = Page()
+    p.text(
+        72,
+        100,
+        "We train with the Adam optimizer with learning rate 2e \u2212 and a batch size of 32.",
+    )
+    fields = {f.key: f for f in rules.extract(p.read(tmp_path)).fields}
+    assert fields["learning_rate"].value is None and fields["batch_size"].value == 32

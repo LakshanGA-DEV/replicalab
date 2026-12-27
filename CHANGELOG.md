@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.3.0 (27 December 2026)
+
+An audit of every module, better accuracy where it could be measured, and help for the gaps of a paper.
+The look of the interface is unchanged.
+
+**New**
+
+- *Fill gaps in the paper*: settings that only the authors' code states can be taken into the methodology, with
+  file and line. It becomes a new version that a person approves.
+- Advice on the number of runs while the criteria are written, from the tolerance and the known spread.
+- The plan names columns that identify a record or give away the target, and leaves them out with one click.
+- Published results can be downloaded as CSV. Text that a spreadsheet would run as a formula is made harmless.
+- The Evaluation lab measures reading public code and noticing problems in datasets as well.
+
+**Reading papers** (rules 1.4.0)
+
+- Two new random sets with 24 papers and 1,184 values. The first runs were 58% right and 23% found (set 3,
+  version 1.2.0), then 79% right and 56% found (set 4, improved reader, against 70% and 43% for version 1.2.0).
+- Read now: small spreads beside a number, numbers split at their point, several values in one cell, labels printed
+  upwards, changes in brackets, abbreviations explained in the text, tables next to text, headings over several rows.
+- "Algorithm 5-way" is no longer taken for a caption, and a method called MAE no longer for an error.
+- A learning rate that lost its exponent is left out instead of being read as 2.
+- A page with a very large drawing no longer uses up the memory.
+
+**Reading code** (inspector 2)
+
+- Follows command-line options, constants, configuration files, `**parameters`, loops over epochs and optimizer
+  arguments to the value that is used. 54 of 58 settings of unseen scripts were found, version 1.2.0 found 38.
+- A network class named like the paper's model counts as a match. Another name is no longer called a mismatch.
+- Variables such as `latest` are no longer taken for the test set. Scripts without a main block are entry points.
+
+**Checking data** (analyst 3)
+
+- With more than two classes, even a plain copy of the target went unnoticed. Fixed, also for coded copies, copies
+  with a few errors, logarithms of a numeric target and columns filled in for one class only.
+- Copied rows with a new record number are found. Columns that are left out no longer hide copies across the split.
+
+**Corrected**
+
+- Verification: a metric that fewer runs produced than the protocol asks for is not evaluated. A paper's holdout
+  share against cross-validation counts as a deviation. A setting equal to the library default does not.
+- Planning: one value that the template cannot use no longer stops the whole plan. It is named as an open point.
+- A plan can no longer be approved after its published values were changed.
+- When a worker dies on every attempt, the experiment or paper is marked as failed instead of running for ever.
+- Many large jobs no longer hide a small one in the queue.
+- Malformed output of a run can no longer cause an internal error.
+- ROC-AUC works for SVM and ridge classifiers. Rows are only dropped for gaps in columns that are used. Empty cells in
+  a split column are refused with a clear message.
+- The same data file cannot be stored twice by leaving out its target.
+- The repository page showed "[object Object]" for missing parts.
+
+**Upgrade:** build the sandbox images again with `make images` (and `make image-torch`). There is no database migration.
+
 ## 1.2.0 (26 December 2026)
 
 A new interface after the design picture, a better reader, and networks to train.
