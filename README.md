@@ -9,6 +9,19 @@
 
 ![ReplicaLab on a desktop and a phone, with the graph, evidence, data, code, runs, statistics and audit trail of one study](docs/images/board.webp)
 
+## Landing page
+
+Open `/landing.html` in the running app. Everything on it moves and can be tried out.
+
+![ReplicaLab landing page](docs/images/landing-page.webp)
+
+<details>
+<summary>On a phone</summary>
+
+<img src="docs/images/landing-page-phone.webp" alt="ReplicaLab landing page on a phone" width="300">
+
+</details>
+
 ## Why I built it
 
 A paper says 94.2% accuracy. You run the code and get 91.7%. Was the split different? Was a hyperparameter never written down? Or does the result simply not hold?

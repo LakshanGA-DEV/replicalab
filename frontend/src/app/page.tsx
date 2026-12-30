@@ -112,6 +112,7 @@ export default function Landing() {
           <a className="link inline-flex items-center gap-1.5" href={REPOSITORY}><GitBranch size={14} aria-hidden />Source code</a>
           <a className="link" href={`${REPOSITORY}/blob/main/docs/VERIFICATION_PROTOCOL.md`}>Verification rules</a>
           <a className="link" href={`${REPOSITORY}/blob/main/docs/SECURITY_THREAT_MODEL.md`}>Security model</a>
+          <a className="link" href="/landing.html">Showcase</a>
           <Link className="link" href="/login">Sign in</Link>
         </nav>
       </footer>
