@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>ReplicaLab — 94.2%? Prove it.</title>
+<link rel="stylesheet" href="landing.css">
+</head>
+<body>
+
+<nav>
+  <a class="logo" href="#top"><i></i>REPLICA&thinsp;LAB<sup>®</sup></a>
+  <div class="navlinks">
+    <a href="#method">METHOD</a><a href="#evidence">EVIDENCE</a><a href="#team">TEAM</a><a href="#report">REPORT</a>
+  </div>
+  <a class="pill" href="/register">RUN A REPLICATION ↗</a>
+</nav>
+
+<header class="hero" id="top">
+  <div class="masthead">
+    <span>Vol. I — Replication Science</span>
+    <span>Claimed <b>≠</b> Reproduced</span>
+    <span>Est. in the lab, not the abstract</span>
+  </div>
+
+  <h1>94.2%<span class="q">?</span><br><span class="outline">Prove</span> <span class="prove">it.</span></h1>
+
+  <div class="hero-sub">
+    <p>ReplicaLab reads the paper, extracts every claimed number with its <em>quote and page</em>, reruns the work seed by seed — and stamps a verdict it locked in <em>before</em> it saw the results.</p>
+    <div class="hero-cta">
+      <span class="scrollnote">FIG. 1 ↓ LIVE</span>
+      <a class="pill red" href="#run">REPLICATE A PAPER ↗</a>
+    </div>
+  </div>
+
+  <!-- FIG 1 : live canvas -->
+  <div class="figure" id="run">
+    <div class="fig-bar">
+      <span><span class="dot">●</span> Fig. 1 — From table to verdict</span>
+      <div class="modes" role="tablist" aria-label="Animation stage">
+        <button data-mode="0" class="on">01 TABLE SCAN</button>
+        <button data-mode="1">02 SEED RUNS</button>
+        <button data-mode="2">03 VERDICT</button>
+      </div>
+    </div>
+    <canvas id="cv" aria-label="Animated diagram: a results table is read cell by cell, replicated runs converge around a mean, and a verdict stamp is applied."></canvas>
+    <div class="readout">
+      <div><label>Claimed (paper)</label><output class="red" id="rClaim">94.2%</output></div>
+      <div><label>Reproduced mean</label><output class="blue" id="rMean">—</output></div>
+      <div><label>Spread · 12 seeds</label><output id="rSpread">—</output></div>
+      <div><label>Δ vs claim</label><output id="rDelta">—</output></div>
+    </div>
+  </div>
+  <div class="fig-cap">
+    <span><b>How to read:</b> the table is read cell-by-cell, each value traced to its source. Twelve isolated runs then converge — or don't. The verdict rule was locked before run one.</span>
+    <div class="presets">
+      <span>Try a paper:</span>
+      <button data-paper="0" class="on">A · 94.2%</button>
+      <button data-paper="1">B · 87.5%</button>
+      <button data-paper="2">C · 91.0%</button>
+    </div>
+  </div>
+</header>
+
+<div class="marquee" aria-hidden="true"><div class="marquee-track" id="mq"></div></div>
+
+<section>
+  <div class="kicker"><b>§1</b> Abstract</div>
+  <p class="manifesto reveal">A paper is a <em>claim</em>. A replication is the <span class="blue">evidence</span>. Everything between is where science quietly breaks.</p>
+  <div class="columns">
+    <div class="reveal"><h3><span>¶</span> The problem</h3><p>Results tables are taken on faith. Numbers drift from code, test sets leak into training, seeds are cherry-picked — and nobody has the week it takes to check by hand.</p></div>
+    <div class="reveal"><h3><span>¶</span> The method</h3><p>ReplicaLab treats the paper as a specimen: read it, extract its claims with provenance, audit the code against the text, then rerun it in isolation — calculating every metric itself.</p></div>
+    <div class="reveal"><h3><span>¶</span> The verdict</h3><p>Rules are locked before the first run, and an independent auditor recomputes everything from the stored files and can object. Reproduced, partially, or not. No moving goalposts.</p></div>
+  </div>
+</section>
+
+<section id="method">
+  <div class="kicker"><b>§2</b> Method — nine instruments</div>
+  <div class="rows" id="rows"></div>
+</section>
+
+<section id="evidence">
+  <div class="kicker"><b>§3</b> Evidence — the report</div>
+  <div class="evidence">
+    <div class="report reveal" id="report">
+      <div class="report-head"><span>ReplicaLab · Replication Report</span><span>SAMPLE · ILLUSTRATIVE NUMBERS</span></div>
+      <h3>“Our method achieves 94.2% accuracy, outperforming all baselines.”</h3>
+      <p class="authors">SOURCE: RESULTS TABLE 3, P. 7 — EXTRACTED VERBATIM</p>
+      <table>
+        <tr><th>Metric</th><th>Claimed</th><th>Reproduced</th><th>Source</th></tr>
+        <tr><td>Accuracy</td><td class="num">94.2%</td><td class="num" id="tAcc">93.9% ± 0.6</td><td><span class="src">Tab. 3 · p.7</span></td></tr>
+        <tr><td>F1 score</td><td class="num">0.931</td><td class="num">0.928 ± 0.008</td><td><span class="src">Tab. 3 · p.7</span></td></tr>
+        <tr><td>AUC</td><td class="num">0.978</td><td class="num">0.975 ± 0.004</td><td><span class="src">Fig. 4 · p.8</span></td></tr>
+        <tr><td>Leakage check</td><td class="num">—</td><td class="num">None found</td><td><span class="src">Data audit</span></td></tr>
+      </table>
+      <div class="stamp" id="stamp">Reproduced</div>
+      <p class="report-foot">VERDICT RULE LOCKED <b>BEFORE RUN 1</b> · 12 SEEDS, DOCKER-ISOLATED · METRICS CALCULATED BY REPLICALAB, NOT COPIED FROM LOGS · <b>SIGNED: INDEPENDENT AUDITOR</b></p>
+    </div>
+    <div class="ev-copy reveal">
+      <h2>Every number, <em>traced.</em></h2>
+      <p>Each extracted value carries the exact quote and page it came from. Each reproduced value carries its seed spread. When they disagree, you see by how much — and whether it matters.</p>
+      <div class="slider-box">
+        <label for="tol">Pre-locked tolerance <output id="tolOut">±1.0 pp</output></label>
+        <input type="range" id="tol" min="0.2" max="6" step="0.1" value="1">
+        <small id="tolNote">Drag to see why the rule is locked first: widen the tolerance after the runs and almost anything “reproduces”. ReplicaLab fixes it before run one — the stamp above follows the rule, not the wish.</small>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="team">
+  <div class="kicker"><b>§4</b> Personnel — five of the eight agents</div>
+  <div class="roles">
+    <div class="role reveal"><span class="no">R.01</span><h3>Research Analyst</h3><p>Reads the PDF, DOI or arXiv source and pulls every claim with its quote and page.</p></div>
+    <div class="role reveal"><span class="no">R.02</span><h3>Dataset Analyst</h3><p>Hunts leakage, split contamination and preprocessing that quietly inflates scores.</p></div>
+    <div class="role reveal"><span class="no">R.03</span><h3>Repository Inspector</h3><p>Diffs the repository against the paper — hyperparameters, splits, silent defaults.</p></div>
+    <div class="role reveal"><span class="no">R.04</span><h3>Execution Controller</h3><p>Executes each seed in its own Docker container and computes the metrics itself.</p></div>
+    <div class="role auditor reveal"><span class="no">R.05</span><h3>Independent Auditor</h3><p>Recomputes everything from the stored files with its own formulas, before it reads the first conclusion. It can object.</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="kicker"><b>§5</b> Verdicts — five stamps, no sixth</div>
+  <div class="stats reveal">
+    <div class="stat"><b>5</b><span>Verdicts — reproduced · partially · not · blocked · inconclusive</span></div>
+    <div class="stat"><b>8</b><span>Agents, each with one task and few tools</span></div>
+    <div class="stat"><b>9</b><span>Instruments from paper intake to signed report</span></div>
+    <div class="stat"><b>4</b><span>Ways in — PDF, DOI, arXiv or a web address</span></div>
+  </div>
+  <p class="footnote">† Every verdict is decided by rules locked before the first run, and recomputed by an independent auditor. Inconclusive is an honest answer — a forced stamp is not.</p>
+</section>
+
+<div class="closing">
+  <h2><span class="o">Don't trust.</span><br><em>Replicate.</em></h2>
+  <div class="row-cta">
+    <a class="pill red" href="/register">RUN A REPLICATION ↗</a>
+    <a class="pill" href="#method">READ THE METHOD</a>
+    <span class="scrollnote">PDF · DOI · arXiv — BRING A CLAIM</span>
+  </div>
+</div>
+
+<div class="wordmark" aria-hidden="true">REPLICALAB</div>
+<footer>
+  <span>ReplicaLab — replication science</span>
+  <span>Claimed ≠ Reproduced</span>
+  <span>MIT License</span>
+</footer>
+
+<script src="landing.js"></script>
+</body>
+</html>

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A showcase page at `/landing.html`, linked from the footer of the start page.
+
 ## 1.3.0 (27 December 2026)
 
 An audit of every module, better accuracy where it could be measured, and help for the gaps of a paper.
